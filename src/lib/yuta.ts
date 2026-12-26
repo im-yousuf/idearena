@@ -1,0 +1,117 @@
+/**
+ * Rule-based Yuta tutor for Phase 1 (PRD §7).
+ * - Clearly states it is an AI.
+ * - Stays on programming; redirects off-topic questions.
+ * - Never judges correctness against tests (tests decide correctness).
+ * - Admits uncertainty instead of inventing an answer.
+ * - Never receives or uses names or usernames.
+ * - Offers a Report button in the UI.
+ */
+
+export type TutorMessage = { from: 'yuta' | 'you'; text: string; mood?: 'teaching' | 'thinking' | 'curious' }
+
+const PROGRAMMING_TERMS = /\b(python|print|input|int|float|str|bool|string|number|variable|assign|loop|for|while|if|else|elif|and|or|not|range|list|dict|index|indent|syntax|quote|comma|error|traceback|code|line|return|function|operator|remainder|modulo|test|output|run|program|comment|order|value|true|false|move|turn_left|turn_right|turn|maze|gem|flag|wall|robot|plant|water|harvest|is_dry|farm|crop|soil|seed|dry|wet|field)\b|%|>=|<=|==|\+/i
+
+export const YUTA_INTRO: TutorMessage = {
+  from: 'yuta',
+  mood: 'teaching',
+  text: "Hi! I'm Yuta, an AI Python study buddy. I can explain the current idea, give another example, or help you read an error — I won't tell you if your code passes the tests. That's what Check is for!",
+}
+
+export function yutaReply(question: string, context: { concept: string; errorType?: string }): TutorMessage {
+  const q = question.trim()
+  if (!q) return { from: 'yuta', mood: 'thinking', text: "I'm not sure what you'd like to look at — try asking about a line of code or an error message." }
+
+  if (!PROGRAMMING_TERMS.test(q)) {
+    return {
+      from: 'yuta',
+      mood: 'curious',
+      text: "I'm an AI tutor that only helps with Python and coding. I can't help with that topic, but I'm happy to look at a line of code or explain an error. If I ever seem off, use the Report button.",
+    }
+  }
+
+  const lower = q.toLowerCase()
+
+  if (context.errorType || /error|traceback|why.*(crash|break|stop)/.test(lower)) {
+    const type = context.errorType || 'the error'
+    return {
+      from: 'yuta',
+      mood: 'thinking',
+      text: `Let's read ${type} together. Find the line number in the original error, then check the spelling, quotes, brackets and indentation on that line. Python usually points close to where it got confused. If you paste the exact error text, I can explain what that error type means. I don't judge whether your solution passes tests — I only help you understand the message.`,
+    }
+  }
+
+  if (/indent|spaces|tab/.test(lower)) {
+    return {
+      from: 'yuta',
+      mood: 'teaching',
+      text: 'Indentation tells Python which lines belong inside an if, for or while block. Use 4 spaces for each level. Lines with the same indentation belong to the same block; dedent to leave the block.',
+    }
+  }
+
+  if (/print|comma|output|line/.test(lower)) {
+    return {
+      from: 'yuta',
+      mood: 'teaching',
+      text: 'Each print() call writes one line. Text goes in quotation marks, and a comma between values inside print() puts a space between them on that same line. What do you expect the line to look like?',
+    }
+  }
+
+  if (/variable|assign|=\b|store|name/.test(lower)) {
+    return {
+      from: 'yuta',
+      mood: 'teaching',
+      text: 'A variable is a name that holds a value. The = sign stores the value on the right into the name on the left. After that you can use the name in print() or in calculations.',
+    }
+  }
+
+  if (/input|int\(|convert|type|str|float/.test(lower)) {
+    return {
+      from: 'yuta',
+      mood: 'teaching',
+      text: 'input() always returns text (a str). If you want to do arithmetic with it, wrap it in int(...) to make a whole number, or float(...) for a decimal. Adding two strings joins them; adding two numbers adds their values.',
+    }
+  }
+
+  if (context.concept === 'farm_bot' || /farm|plant|water|harvest|is_dry|crop|soil|seed|field/.test(lower)) {
+    return {
+      from: 'yuta',
+      mood: 'teaching',
+      text: 'In Farm Bot, move() and the turn commands walk Yuta around the field. plant() works on bare soil (.), water() works on a dry seed (s), and harvest() works on a watered crop (w). is_dry() returns True only on a dry seed, so if is_dry(): with an indented water() avoids over-watering. The goal is met when every tile matches the target field — Run shows what happened, I only coach.',
+    }
+  }
+
+  if (/if|else|condition|compare|>=|<=|==|\band\b|\bor\b|%/.test(lower)) {
+    return {
+      from: 'yuta',
+      mood: 'teaching',
+      text: 'An if statement checks a condition that is True or False. Use == to compare, >= and <= to include the boundary, and and / or to combine checks. The indented lines under if run only when the condition is True; else runs otherwise.',
+    }
+  }
+
+  if (/move|turn|maze|gem|flag|wall|robot/.test(lower)) {
+    return {
+      from: 'yuta',
+      mood: 'teaching',
+      text: 'In Robot Maze, move() walks one tile in the direction Yuta faces. turn_left() and turn_right() rotate in place without moving. A for-loop such as for _ in range(3): with an indented move() repeats that command three times. Collect every gem before stepping on the flag. I only coach — Run shows what actually happened.',
+    }
+  }
+
+  if (/example|another|show|help/.test(lower)) {
+    const examples: Record<string, string> = {
+      print_sequence: 'Here is a small example of sequence:\nprint("One")\nprint("Two") — each call makes a new line.',
+      variables: 'Here is a small example of variables:\nscore = 3\nscore = score + 1\nprint(score) — the name score now holds 4.',
+      input_types: 'Here is a small example of converting input:\nage = int(input("Age? "))\nprint(age + 1) — int() turns the text into a number first.',
+      conditions: 'Here is a small example of a condition:\nn = 10\nif n >= 10:\n    print("big")\nelse:\n    print("small") — remember the 4 spaces.',
+      robot_maze: 'Here is a small example of repeating moves:\nfor _ in range(3):\n    move() — that walks forward three tiles. Indent the repeated line with 4 spaces.',
+      farm_bot: 'Here is a small example of tending three tiles:\nfor _ in range(3):\n    move()\n    plant()\n    water()\n    harvest() — 4-space indentation keeps all four commands inside the loop.',
+    }
+    return { from: 'yuta', mood: 'teaching', text: examples[context.concept] || examples.print_sequence }
+  }
+
+  return {
+    from: 'yuta',
+    mood: 'thinking',
+    text: "I'm not completely sure which part you mean. Could you point to the line or paste the error you're seeing? I'm an AI, so if I misunderstand, please tap Report.",
+  }
+}

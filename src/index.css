@@ -1,0 +1,244 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  .material-symbols-outlined {
+    display: inline-block;
+    width: 1em;
+    height: 1em;
+    line-height: 1 !important;
+    box-sizing: content-box;
+    overflow: hidden;
+    white-space: nowrap;
+    direction: ltr;
+    vertical-align: middle;
+  }
+
+  [hidden] {
+    display: none !important;
+  }
+
+  :focus-visible {
+    outline: 2px solid #1f1b3a;
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  /* Stitch design system: chunky tactile primary button with bottom lip */
+  .btn-chunky {
+    @apply inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-md border-2 border-b-4
+           transition-transform duration-state-change ease-state-change
+           active:translate-y-0.5 active:border-b-2 disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+
+  .btn-violet {
+    @apply btn-chunky bg-violet text-on-violet border-violet-deep hover:bg-violet-deep;
+  }
+
+  .btn-mint {
+    @apply btn-chunky bg-mint text-on-mint border-mint-deep hover:bg-mint-deep;
+  }
+
+  .btn-coral {
+    @apply btn-chunky bg-coral text-on-coral border-coral-deep hover:bg-coral-deep;
+  }
+
+  .btn-yellow {
+    @apply btn-chunky bg-yellow text-on-yellow border-yellow-deep hover:bg-yellow-deep;
+  }
+
+  .btn-white {
+    @apply btn-chunky bg-light-surface-container-lowest text-ink border-cream-border hover:bg-cream-dim;
+  }
+
+  .card-surface {
+    @apply rounded-xl bg-light-surface-container-lowest border-2 border-cream-border border-b-4;
+  }
+
+  .card-interactive {
+    @apply card-surface hover:-translate-y-0.5 transition-transform duration-card-hover ease-card-hover;
+  }
+
+  .pill {
+    @apply inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-label-sm font-label;
+  }
+
+  .nav-link {
+    @apply font-label text-label-md text-ink-muted hover:text-ink transition-colors duration-state-change;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+ * Settings applied from the Settings screen (PRD §5):
+ * text size scales the whole app; reduced motion is opt-in in-page;
+ * the dark theme re-maps the cream/ink tokens used by every screen.
+ * These rules sit after Tailwind utilities so they win at equal specificity.
+ * ------------------------------------------------------------------------- */
+
+html[data-text-size='large'] #root {
+  zoom: 1.12;
+}
+html[data-text-size='xlarge'] #root {
+  zoom: 1.25;
+}
+
+html.reduce-motion *,
+html.reduce-motion *::before,
+html.reduce-motion *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+
+html.dark body {
+  background-color: #14112a;
+  color: #fff9f0;
+}
+html.dark .bg-cream {
+  background-color: #14112a;
+}
+html.dark .bg-cream-dim {
+  background-color: #221d40;
+}
+html.dark .bg-light-surface-container-lowest {
+  background-color: #1b1734;
+}
+html.dark .bg-light-surface-container {
+  background-color: #221d40;
+}
+html.dark .border-cream-border {
+  border-color: #3a3560;
+}
+html.dark .text-ink {
+  color: #fff9f0;
+}
+html.dark .text-on-cream {
+  color: #fff9f0;
+}
+html.dark .text-ink-muted {
+  color: #cfc9ea;
+}
+html.dark .text-ink-subtle {
+  color: #a9a3cb;
+}
+html.dark .nav-link {
+  color: #cfc9ea;
+}
+html.dark .nav-link:hover {
+  color: #fff9f0;
+}
+html.dark .btn-white {
+  background-color: #262046;
+  border-color: #3a3560;
+  color: #fff9f0;
+}
+html.dark .btn-white:hover {
+  background-color: #322a5a;
+}
+html.dark :focus-visible {
+  outline-color: #ffc93c;
+}
+html.dark input,
+html.dark textarea,
+html.dark select {
+  background-color: #1b1734;
+  color: #fff9f0;
+  border-color: #3a3560;
+}
+html.dark input::placeholder,
+html.dark textarea::placeholder {
+  color: #a9a3cb;
+}
+
+/* Pastel accent surfaces become deep-tinted panels so light ink stays readable. */
+html.dark .bg-violet-soft {
+  background-color: #2b2260;
+}
+html.dark .text-on-violet-soft {
+  color: #e6deff;
+}
+html.dark .bg-mint-soft {
+  background-color: #123b33;
+}
+html.dark .text-on-mint-soft {
+  color: #bbffe4;
+}
+html.dark .bg-yellow-soft {
+  background-color: #3b2f12;
+}
+html.dark .text-on-yellow-soft {
+  color: #ffefd2;
+}
+html.dark .bg-coral-soft {
+  background-color: #3d1d22;
+}
+html.dark .text-on-coral-soft {
+  color: #ffedeb;
+}
+html.dark .bg-white {
+  background-color: #262046;
+}
+html.dark .border-ink {
+  border-color: #5a539a;
+}
+html.dark .text-violet-deep {
+  color: #c2b3ff;
+}
+html.dark .text-mint-deep {
+  color: #6ff0cc;
+}
+html.dark .text-yellow-deep {
+  color: #ffd76b;
+}
+html.dark .text-coral-deep {
+  color: #ff9c9c;
+}
+
+/* Inline wordmark: lighten both words so the logo keeps readable contrast on the dark header. */
+html.dark .logo-word-ide {
+  fill: #b9a8ff;
+}
+html.dark .logo-word-arena {
+  fill: #fff9f0;
+}
+
+/* Avatar motion (disabled by html.reduce-motion global rule). */
+@keyframes avatar-float {
+  0%, 100% { transform: translateY(0px) rotate(-1.5deg); }
+  50% { transform: translateY(-6px) rotate(1.5deg); }
+}
+@keyframes avatar-pop {
+  0% { transform: scale(0.92) rotate(-4deg); }
+  45% { transform: scale(1.08) rotate(2deg); }
+  75% { transform: scale(0.98) rotate(-1deg); }
+  100% { transform: scale(1) rotate(0deg); }
+}
+@keyframes avatar-sparkle {
+  0%, 100% { transform: scale(1) rotate(0deg); opacity: 0.9; }
+  50% { transform: scale(1.25) rotate(18deg); opacity: 1; }
+}
+.avatar-float {
+  animation: avatar-float 2.8s ease-in-out infinite;
+}
+.avatar-pop {
+  animation: avatar-pop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.avatar-sparkle {
+  animation: avatar-sparkle 1.8s ease-in-out infinite;
+}
+.avatar-choice:hover .avatar-badge {
+  animation: avatar-pop 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+}

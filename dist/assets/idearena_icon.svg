@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <!-- Rounded Hexagon Arena -->
+  <path d="M27.5 4.8C30.3 3.2 33.7 3.2 36.5 4.8L54.2 15C57 16.6 58.7 19.6 58.7 22.8V41.2C58.7 44.4 57 47.4 54.2 49L36.5 59.2C33.7 60.8 30.3 60.8 27.5 59.2L9.8 49C7 47.4 5.3 44.4 5.3 41.2V22.8C5.3 19.6 7 16.6 9.8 15L27.5 4.8Z" fill="#6C4CF1" stroke="#1F1B3A" stroke-width="3.5" stroke-linejoin="round"/>
+  <!-- Left Code Bracket < -->
+  <path d="M21 24L13.5 32L21 40" stroke="#FFFFFF" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Right Code Bracket > -->
+  <path d="M43 24L50.5 32L43 40" stroke="#FFFFFF" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Play Triangle in Yellow -->
+  <path d="M27.5 23.8C27.5 22.5 28.9 21.7 30 22.4L40.5 29.6C41.5 30.3 41.5 31.7 40.5 32.4L30 39.6C28.9 40.3 27.5 39.5 27.5 38.2V23.8Z" fill="#FFC93C" stroke="#1F1B3A" stroke-width="2.2" stroke-linejoin="round"/>
+</svg>
