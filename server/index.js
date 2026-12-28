@@ -8,6 +8,9 @@ import { PIXEL_PAINTER_LEVELS, getPixelPainterLevel, buildPixelPainterPayload, e
 import { SNAKE_CODER_LEVELS, getSnakeCoderLevel, buildSnakeCoderPayload, evaluateSnakeCoderStars } from '../shared/snake-coder.js'
 import { PASSWORD_FORGE_LEVELS, getPasswordForgeLevel, buildPasswordForgePayload, evaluatePasswordForgeStars } from '../shared/password-forge.js'
 import { INVENTORY_QUEST_LEVELS, getInventoryQuestLevel, buildInventoryQuestPayload, evaluateInventoryQuestStars } from '../shared/inventory-quest.js'
+import { CODE_JIGSAW_LEVELS, getCodeJigsawLevel, buildCodeJigsawPayload, evaluateCodeJigsawStars } from '../shared/code-jigsaw.js'
+import { MISSING_PIECE_LEVELS, getMissingPieceLevel, buildMissingPiecePayload, evaluateMissingPieceStars } from '../shared/missing-piece.js'
+import { BUG_HUNT_LEVELS, getBugHuntLevel, buildBugHuntPayload, evaluateBugHuntStars } from '../shared/bug-hunt.js'
 import { GAMES_PATH_1, GAMES_COMING_SOON, gameProgressSummary, isGameUnlocked } from '../shared/games.js'
 import { buildRequestPayload } from '../shared/runner.js'
 import { registerBattleRoutes } from './battle-routes.js'
@@ -550,23 +553,32 @@ function registerGameRoutes(gameId, config) {
     if (!level) return res.status(404).json({ error: 'Level not found.' })
     const code = String(req.body.code || '')
     const hintsUsed = Math.max(0, Number(req.body.hintsUsed) || 0)
+    const attempts = Math.max(0, Number(req.body.attempts) || 0)
+    const values = Array.isArray(req.body.values) ? req.body.values.map((v) => String(v ?? '')) : undefined
 
     // On Vercel/serverless, server-side Pyodide (worker_threads) is unavailable.
     // Trust the client's browser-run result; on local dev, re-verify server-side.
-    let result
+    let result = null
     let success
     let lineCount
     let stars
     try {
-      result = await runPython(config.buildPayload({ code, level }))
+      result = await runPython(config.buildPayload({ code, level, values }))
     } catch {
-      // Fallback: trust the client-submitted result.
-      result = req.body.result || { game: { won: false, reason: config.failureReason, frames: [], final: {} } }
+      result = null
+    }
+    const serverVerified = Boolean(result && (result.game || (Array.isArray(result.results) && result.results.length)))
+    if (!serverVerified && req.body.result && typeof req.body.result === 'object') {
+      // Server runner unavailable (e.g. serverless): use the browser's run result.
+      result = req.body.result
+    }
+    if (!result) {
+      result = { game: { won: false, reason: config.failureReason, frames: [], final: {} } }
     }
     const game = result.game || { won: false, reason: config.failureReason, frames: [], final: {} }
     success = Boolean(game.won)
     lineCount = game.final?.lines ?? 0
-    stars = config.evaluateStars({ success, lineCount, targetLines: level.targetLines, hintsUsed })
+    stars = config.evaluateStars({ success, lineCount, targetLines: level.targetLines, hintsUsed, attempts })
     const { viewer, progressRows, completedLessons } = await studentGameContext(req)
 
     if (req.body.demo || !viewer || viewer.role !== 'student') {
@@ -700,6 +712,37 @@ registerGameRoutes('inventory-quest', {
   unlocked: ({ completedLessons }) => completedLessons.has(8),
   lockedMessage: 'Complete Lesson 8 to unlock Inventory Quest.',
   failureReason: 'Run your code to complete the inventory quest.',
+})
+
+// Phase 4A — practice games (PRD §15): Code Jigsaw, Missing Piece, Bug Hunt.
+registerGameRoutes('code-jigsaw', {
+  levels: CODE_JIGSAW_LEVELS,
+  getLevel: getCodeJigsawLevel,
+  buildPayload: buildCodeJigsawPayload,
+  evaluateStars: evaluateCodeJigsawStars,
+  unlocked: ({ completedLessons }) => completedLessons.has(1),
+  lockedMessage: 'Complete Lesson 1 to unlock Code Jigsaw.',
+  failureReason: 'Arrange the shuffled lines into the right order.',
+})
+
+registerGameRoutes('missing-piece', {
+  levels: MISSING_PIECE_LEVELS,
+  getLevel: getMissingPieceLevel,
+  buildPayload: buildMissingPiecePayload,
+  evaluateStars: evaluateMissingPieceStars,
+  unlocked: ({ completedLessons }) => completedLessons.has(1),
+  lockedMessage: 'Complete Lesson 1 to unlock Missing Piece.',
+  failureReason: 'Fill every blank so the program is complete.',
+})
+
+registerGameRoutes('bug-hunt', {
+  levels: BUG_HUNT_LEVELS,
+  getLevel: getBugHuntLevel,
+  buildPayload: buildBugHuntPayload,
+  evaluateStars: evaluateBugHuntStars,
+  unlocked: ({ completedLessons }) => completedLessons.has(1),
+  lockedMessage: 'Complete Lesson 1 to unlock Bug Hunt.',
+  failureReason: 'Run the tests to see which checks still fail.',
 })
 
 // --- Battle + Quiz Builder (PRD §10) ---

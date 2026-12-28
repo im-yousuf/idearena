@@ -7,18 +7,58 @@ import { PIXEL_PAINTER_LEVELS, buildPixelPainterPayload, evaluatePixelPainterSta
 import { SNAKE_CODER_LEVELS, buildSnakeCoderPayload, evaluateSnakeCoderStars, getSnakeCoderLevel } from '../../shared/snake-coder.js'
 import { PASSWORD_FORGE_LEVELS, buildPasswordForgePayload, evaluatePasswordForgeStars, getPasswordForgeLevel } from '../../shared/password-forge.js'
 import { INVENTORY_QUEST_LEVELS, buildInventoryQuestPayload, evaluateInventoryQuestStars, getInventoryQuestLevel } from '../../shared/inventory-quest.js'
+import { CODE_JIGSAW_LEVELS, buildCodeJigsawPayload, buildJigsawTokens, evaluateCodeJigsawStars, getCodeJigsawLevel } from '../../shared/code-jigsaw.js'
+import { MISSING_PIECE_LEVELS, assembleMissingPiece, buildMissingPiecePayload, evaluateMissingPieceStars, getMissingPieceLevel } from '../../shared/missing-piece.js'
+import { BUG_HUNT_LEVELS, buildBugHuntPayload, evaluateBugHuntStars, getBugHuntLevel } from '../../shared/bug-hunt.js'
+import { BugHuntBoard } from '../components/BugHuntBoard'
 import { CodeEditor } from '../components/CodeEditor'
+import { CodeJigsawBoard } from '../components/CodeJigsawBoard'
 import { FarmBoard } from '../components/FarmBoard'
 import { FriendlyErrorCard } from '../components/FriendlyErrorCard'
 import { Icon } from '../components/Icon'
 import { MazeBoard } from '../components/MazeBoard'
+import { MissingPieceBoard } from '../components/MissingPieceBoard'
 import { YutaAvatar } from '../components/YutaCard'
 import { useAuth } from '../context/AuthContext'
 import { runInBrowserPython, warmBrowserPython } from '../lib/python'
 import { yutaReply } from '../lib/yuta'
 import type { MazeFrame, PythonResult } from '../lib/python'
 
-export type GameKind = 'maze' | 'farm' | 'pixel-painter' | 'snake-coder' | 'password-forge' | 'inventory-quest'
+export type GameKind =
+  | 'maze'
+  | 'farm'
+  | 'pixel-painter'
+  | 'snake-coder'
+  | 'password-forge'
+  | 'inventory-quest'
+  | 'code-jigsaw'
+  | 'missing-piece'
+  | 'bug-hunt'
+
+const EMPTY_START = { row: 0, col: 0, dir: 0 }
+
+const GOAL_TEXT: Record<GameKind, string> = {
+  maze: 'Guide Yuta to every gem, then the flag',
+  farm: 'Make every tile match the target field',
+  'pixel-painter': 'Recreate the target picture with nested loops',
+  'snake-coder': 'Steer the snake to eat the food without crashing',
+  'password-forge': 'Build or check a password against the rules',
+  'inventory-quest': 'Add, remove, find and count backpack items',
+  'code-jigsaw': 'Arrange the shuffled lines into a working program',
+  'missing-piece': 'Fill every blank so the program is complete',
+  'bug-hunt': 'Find and fix the bugs so every test passes',
+}
+
+const MODE_LABELS: Record<string, string> = {
+  blocks: 'Command blocks',
+  arrange: 'Arrange lines',
+  type: 'Type your own code',
+  jigsaw: 'Arrange lines',
+  fill: 'Fill the blanks',
+  fix: 'Fix the buggy code',
+}
+
+type StarArgs = { success: boolean; lineCount: number; targetLines: number; hintsUsed: number; attempts?: number }
 
 type LevelSummary = {
   number: number
@@ -41,11 +81,17 @@ type GameLevel = {
   mode: string
   xp: number
   targetLines: number
-  rows: string[]
+  rows?: string[]
   targets?: string[]
-  start: { row: number; col: number; dir: number }
+  start?: { row: number; col: number; dir: number }
   hints: string[]
   solution: string
+  starterCode?: string
+  template?: string
+  blanks?: Array<{ accepted: string[]; choices?: string[] }>
+  inputMode?: 'choices' | 'type'
+  spare?: string[]
+  tests?: Array<{ name: string; code: string }>
 }
 
 type GameFrame = MazeFrame & { tiles?: string[] }
@@ -164,6 +210,45 @@ const GAME_META = {
       { label: 'in', insert: ' in ' },
     ],
   },
+  'code-jigsaw': {
+    apiId: 'code-jigsaw',
+    title: 'Code Jigsaw',
+    filename: 'code_jigsaw.py',
+    levels: CODE_JIGSAW_LEVELS,
+    getLevel: getCodeJigsawLevel,
+    buildPayload: buildCodeJigsawPayload,
+    evaluateStars: evaluateCodeJigsawStars,
+    failureReason: 'Arrange the shuffled lines into the right order.',
+    tutorConcept: 'program_flow',
+    commands: ['print()', 'if', 'for', 'def'],
+    blocks: [],
+  },
+  'missing-piece': {
+    apiId: 'missing-piece',
+    title: 'Missing Piece',
+    filename: 'missing_piece.py',
+    levels: MISSING_PIECE_LEVELS,
+    getLevel: getMissingPieceLevel,
+    buildPayload: buildMissingPiecePayload,
+    evaluateStars: evaluateMissingPieceStars,
+    failureReason: 'Fill every blank so the program is complete.',
+    tutorConcept: 'syntax',
+    commands: ['print()', 'range()', 'if', 'return'],
+    blocks: [],
+  },
+  'bug-hunt': {
+    apiId: 'bug-hunt',
+    title: 'Bug Hunt',
+    filename: 'bug_hunt.py',
+    levels: BUG_HUNT_LEVELS,
+    getLevel: getBugHuntLevel,
+    buildPayload: buildBugHuntPayload,
+    evaluateStars: evaluateBugHuntStars,
+    failureReason: 'Run the tests to see which checks still fail.',
+    tutorConcept: 'debugging',
+    commands: ['print()', 'range()', 'def', 'return'],
+    blocks: [],
+  },
 } as const
 
 function parseErrorLine(traceback?: string): number | null {
@@ -171,9 +256,33 @@ function parseErrorLine(traceback?: string): number | null {
   return m ? Number(m[1]) : null
 }
 
-function starterCode(mode: string, kind: GameKind) {
-  if (mode === 'type') return kind === 'farm' ? '# Make every tile match the target field.\n' : '# Guide Yuta to every gem, then the flag.\n'
+function starterCode(level: GameLevel | null, kind: GameKind) {
+  if (level?.starterCode !== undefined) return level.starterCode
+  if (kind === 'code-jigsaw' || kind === 'missing-piece') return ''
+  if (level?.mode === 'type') return kind === 'farm' ? '# Make every tile match the target field.\n' : '# Guide Yuta to every gem, then the flag.\n'
   return '# Build your solution below, then Run or Step.\n'
+}
+
+function readStoredList(key: string): string[] {
+  try {
+    const raw = localStorage.getItem(key)
+    const parsed = raw ? JSON.parse(raw) : null
+    return Array.isArray(parsed) ? parsed.map((value) => String(value ?? '')) : []
+  } catch {
+    return []
+  }
+}
+
+const UNLOCK_TEXT: Record<GameKind, { text: string; to: string; cta: string }> = {
+  maze: { text: 'Finish Lesson 1', to: '/learn/1', cta: 'Go to Lesson 1' },
+  farm: { text: 'Finish 3 Robot Maze levels', to: '/games/robot-maze/1', cta: 'Go to Robot Maze' },
+  'pixel-painter': { text: 'Finish Lesson 5', to: '/learn/5', cta: 'Go to Lesson 5' },
+  'snake-coder': { text: 'Finish Lesson 6', to: '/learn/6', cta: 'Go to Lesson 6' },
+  'password-forge': { text: 'Finish Lesson 7', to: '/learn/7', cta: 'Go to Lesson 7' },
+  'inventory-quest': { text: 'Finish Lesson 8', to: '/learn/8', cta: 'Go to Lesson 8' },
+  'code-jigsaw': { text: 'Finish Lesson 1', to: '/learn/1', cta: 'Go to Lesson 1' },
+  'missing-piece': { text: 'Finish Lesson 1', to: '/learn/1', cta: 'Go to Lesson 1' },
+  'bug-hunt': { text: 'Finish Lesson 1', to: '/learn/1', cta: 'Go to Lesson 1' },
 }
 
 /** Split a solution into top-level code blocks and scramble their order for arranging practice. */
@@ -237,8 +346,30 @@ export function GamePlayPage({ game }: { game: GameKind }) {
   const draftKey = `${prefix}:draft:${storageScope}:${levelNumber}`
   const hintsKey = `${prefix}:hints:${storageScope}:${levelNumber}`
   const failedKey = `${prefix}:failed:${storageScope}:${levelNumber}`
+  const pickedKey = `${prefix}:picked:${storageScope}:${levelNumber}`
+  const valuesKey = `${prefix}:values:${storageScope}:${levelNumber}`
+  const isJigsaw = game === 'code-jigsaw'
+  const isMissingPiece = game === 'missing-piece'
+  const isBugHunt = game === 'bug-hunt'
+  const usesEditor = !isJigsaw && !isMissingPiece
 
-  const [code, setCode] = useState(() => localStorage.getItem(draftKey) ?? starterCode(level?.mode || 'blocks', game))
+  const jigsawTokens = useMemo(
+    () => (isJigsaw && level ? buildJigsawTokens(level) : []),
+    [isJigsaw, level],
+  )
+
+  const [code, setCode] = useState(() => localStorage.getItem(draftKey) ?? starterCode(level, game))
+  const [pickedLines, setPickedLines] = useState<string[]>(() => {
+    if (!isJigsaw || !level) return []
+    const tokens = buildJigsawTokens(level)
+    return readStoredList(pickedKey).filter((id) => tokens.some((token) => token.id === id))
+  })
+  const [blankValues, setBlankValues] = useState<string[]>(() => {
+    if (!isMissingPiece || !level) return []
+    const saved = readStoredList(valuesKey)
+    return Array.from({ length: level.blanks?.length || 0 }, (_, index) => saved[index] || '')
+  })
+  const [attempts, setAttempts] = useState(0)
   const [hintsUsed, setHintsUsed] = useState(() => Number(localStorage.getItem(hintsKey) || 0))
   const [failedRuns, setFailedRuns] = useState(() => Number(localStorage.getItem(failedKey) || 0))
   const [hintText, setHintText] = useState<string | null>(null)
@@ -250,8 +381,8 @@ export function GamePlayPage({ game }: { game: GameKind }) {
 
   const [result, setResult] = useState<PythonResult | null>(null)
   const [outcome, setOutcome] = useState<Outcome>('idle')
-  const [position, setPosition] = useState(level?.start || { row: 0, col: 0, dir: 0 })
-  const [visited, setVisited] = useState<string[]>(level ? [`${level.start.row}-${level.start.col}`] : [])
+  const [position, setPosition] = useState(level?.start || EMPTY_START)
+  const [visited, setVisited] = useState<string[]>(level?.start ? [`${level.start.row}-${level.start.col}`] : [])
   const [tiles, setTiles] = useState<string[]>(level?.rows || [])
   const [frames, setFrames] = useState<GameFrame[]>([])
   const [stepIndex, setStepIndex] = useState(0)
@@ -266,7 +397,13 @@ export function GamePlayPage({ game }: { game: GameKind }) {
       from: 'yuta',
       text: game === 'farm'
         ? "Hi! I'm Yuta, an AI Python study buddy. Ask about plant(), water(), harvest() or an error — I won't tell you if your code wins. That's what Run shows!"
-        : "Hi! I'm Yuta, an AI Python study buddy. Ask about move(), turns or an error — I won't tell you if your code wins. That's what Run shows!",
+        : isJigsaw
+          ? "Hi! I'm Yuta, an AI Python study buddy. Ask about program order, indentation or loops — I won't tell you if your arrangement wins. That's what Check shows!"
+          : isMissingPiece
+            ? "Hi! I'm Yuta, an AI Python study buddy. Ask about syntax, quotes, operators or loops — I won't tell you the answers. That's what Check shows!"
+            : isBugHunt
+              ? "Hi! I'm Yuta, an AI Python study buddy. Ask about an error, names, indentation or conditions — I won't tell you the fix. That's what the tests show!"
+              : "Hi! I'm Yuta, an AI Python study buddy. Ask about move(), turns or an error — I won't tell you if your code wins. That's what Run shows!",
     },
   ])
   const [question, setQuestion] = useState('')
@@ -277,7 +414,23 @@ export function GamePlayPage({ game }: { game: GameKind }) {
 
   useEffect(() => {
     if (!level) return
-    setCode(localStorage.getItem(draftKey) ?? starterCode(level.mode, game))
+    if (isJigsaw) {
+      const tokens = buildJigsawTokens(level)
+      const saved = readStoredList(pickedKey).filter((id) => tokens.some((token) => token.id === id))
+      setPickedLines(saved)
+      setBlankValues([])
+      setCode('')
+    } else if (isMissingPiece) {
+      const saved = readStoredList(valuesKey)
+      setBlankValues(Array.from({ length: level.blanks?.length || 0 }, (_, index) => saved[index] || ''))
+      setPickedLines([])
+      setCode('')
+    } else {
+      setPickedLines([])
+      setBlankValues([])
+      setCode(localStorage.getItem(draftKey) ?? starterCode(level, game))
+    }
+    setAttempts(0)
     setHintsUsed(Number(localStorage.getItem(hintsKey) || 0))
     setFailedRuns(Number(localStorage.getItem(failedKey) || 0))
     setHintText(null)
@@ -285,20 +438,21 @@ export function GamePlayPage({ game }: { game: GameKind }) {
     setHintGate(null)
     setResult(null)
     setOutcome('idle')
-    setPosition(level.start)
-    setVisited([`${level.start.row}-${level.start.col}`])
-    setTiles(level.rows)
+    setPosition(level.start || EMPTY_START)
+    setVisited(level.start ? [`${level.start.row}-${level.start.col}`] : [])
+    setTiles(level.rows || [])
     setFrames([])
     setActiveLine(null)
     setStars(0)
     setAwardedXp(0)
     setErrorBanner('')
     setStepIndex(0)
-  }, [levelNumber, draftKey, hintsKey, failedKey, level, game])
+  }, [levelNumber, draftKey, pickedKey, valuesKey, hintsKey, failedKey, level, game, isJigsaw, isMissingPiece])
 
   useEffect(() => {
+    if (isJigsaw || isMissingPiece) return
     localStorage.setItem(draftKey, code)
-  }, [code, draftKey])
+  }, [code, draftKey, isJigsaw, isMissingPiece])
 
   useEffect(() => {
     void fetch(`/api/games/${meta.apiId}`, { credentials: 'include' })
@@ -311,13 +465,27 @@ export function GamePlayPage({ game }: { game: GameKind }) {
       .catch(() => {})
   }, [user?.id, meta.apiId])
 
-  const verifyOnServer = useCallback(async (sourceCode: string, usedHints: number) => {
+  const verifyOnServer = useCallback(async (
+    sourceCode: string,
+    usedHints: number,
+    usedAttempts: number,
+    browserResult: PythonResult | null,
+    values?: string[],
+  ) => {
     try {
       const response = await fetch(`/api/games/${meta.apiId}/check`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({ levelNumber, code: sourceCode, hintsUsed: usedHints, demo: guest }),
+        body: JSON.stringify({
+          levelNumber,
+          code: sourceCode,
+          hintsUsed: usedHints,
+          attempts: usedAttempts,
+          values,
+          result: browserResult,
+          demo: guest,
+        }),
       })
       const data = await response.json()
       if (!response.ok) return
@@ -333,21 +501,23 @@ export function GamePlayPage({ game }: { game: GameKind }) {
     }
   }, [levelNumber, guest, meta.apiId, hintsKey, failedKey, setUser])
 
-  const finishOutcome = useCallback((res: PythonResult, sourceCode: string, usedHints: number) => {
+  const finishOutcome = useCallback((res: PythonResult, sourceCode: string, usedHints: number, usedAttempts: number) => {
     const gameResult = res.game
     const finalFrames = gameResult?.frames || []
+    const fallbackStart = level!.start || EMPTY_START
     setOutcome(gameResult?.won ? 'won' : 'failed')
     setPosition(
       gameResult?.final
         ? { row: gameResult.final.row, col: gameResult.final.col, dir: gameResult.final.dir }
         : finalFrames.length
           ? { row: finalFrames[finalFrames.length - 1].row, col: finalFrames[finalFrames.length - 1].col, dir: finalFrames[finalFrames.length - 1].dir }
-          : level!.start
+          : fallbackStart
     )
-    setVisited(cellsUpTo(finalFrames, finalFrames.length - 1, level!.start))
-    setTiles(gameResult?.final?.tiles || level!.rows)
+    setVisited(cellsUpTo(finalFrames, finalFrames.length - 1, fallbackStart))
+    setTiles(gameResult?.final?.tiles || level!.rows || [])
     setActiveLine(null)
     if (!gameResult?.won) {
+      setAttempts((n) => n + 1)
       setFailedRuns((n) => {
         const next = n + 1
         localStorage.setItem(failedKey, String(next))
@@ -356,13 +526,31 @@ export function GamePlayPage({ game }: { game: GameKind }) {
     }
     if (gameResult?.won) {
       const codeLines = gameResult.final?.lines ?? 0
-      setStars(meta.evaluateStars({ success: true, lineCount: codeLines, targetLines: level!.targetLines, hintsUsed: usedHints }))
-      void verifyOnServer(sourceCode, usedHints)
+      const starArgs: StarArgs = {
+        success: true,
+        lineCount: codeLines,
+        targetLines: level!.targetLines,
+        hintsUsed: usedHints,
+        attempts: usedAttempts,
+      }
+      setStars(meta.evaluateStars(starArgs))
+      void verifyOnServer(sourceCode, usedHints, usedAttempts, res, isMissingPiece ? blankValues : undefined)
     } else {
       setStars(0)
       setAwardedXp(0)
     }
-  }, [level, meta, failedKey, verifyOnServer])
+  }, [level, meta, failedKey, verifyOnServer, isMissingPiece, blankValues])
+
+  const pickedTokenMap = useMemo(() => new Map(jigsawTokens.map((token) => [token.id, token.text])), [jigsawTokens])
+  const jigsawSource = pickedLines
+    .map((id) => pickedTokenMap.get(id))
+    .filter((line): line is string => typeof line === 'string')
+    .join('\n')
+  const sourceCode = isJigsaw
+    ? jigsawSource
+    : isMissingPiece && level
+      ? assembleMissingPiece(level, blankValues)
+      : code
 
   const execute = useCallback(async (mode: 'run' | 'step') => {
     if (!level || busy) return
@@ -372,19 +560,22 @@ export function GamePlayPage({ game }: { game: GameKind }) {
     setResult(null)
     setOutcome(mode === 'step' ? 'stepping' : 'running')
     setActiveLine(null)
+    const plannedAttempts = attempts
     try {
-      const payload = meta.buildPayload({ code, level })
+      const payloadArgs = { code: sourceCode, level, values: blankValues }
+      const payload = meta.buildPayload(payloadArgs)
       const res = await runInBrowserPython(payload)
       setResult(res)
       const allFrames = (res.game?.frames || []) as GameFrame[]
       setFrames(allFrames)
       setStepIndex(0)
       if (mode === 'run' || !allFrames.length) {
-        finishOutcome(res, code, hintsUsed)
+        finishOutcome(res, sourceCode, hintsUsed, plannedAttempts)
       } else {
-        setPosition(level.start)
-        setVisited(cellsUpTo(allFrames, 0, level.start))
-        setTiles(allFrames[0].tiles || level.rows)
+        const start = level.start || EMPTY_START
+        setPosition(start)
+        setVisited(cellsUpTo(allFrames, 0, start))
+        setTiles(allFrames[0].tiles || level.rows || [])
         setActiveLine(allFrames[0].line)
       }
     } catch (err) {
@@ -393,26 +584,26 @@ export function GamePlayPage({ game }: { game: GameKind }) {
     } finally {
       setBusy(false)
     }
-  }, [level, busy, meta, code, hintsUsed, finishOutcome])
+  }, [level, busy, meta, sourceCode, blankValues, attempts, hintsUsed, finishOutcome])
 
   // Step animation: highlight the running line and show the game state at that line.
   useEffect(() => {
     if (outcome !== 'stepping' || !result?.game || !level) return
     const allFrames = frames
     if (stepIndex >= allFrames.length) {
-      finishOutcome(result, code, hintsUsed)
+      finishOutcome(result, sourceCode, hintsUsed, attempts)
       return
     }
     const frame = allFrames[stepIndex]
     setPosition({ row: frame.row, col: frame.col, dir: frame.dir })
-    setVisited(cellsUpTo(allFrames, stepIndex, level.start))
+    setVisited(cellsUpTo(allFrames, stepIndex, level.start || EMPTY_START))
     if (frame.tiles) setTiles(frame.tiles)
     setActiveLine(frame.line)
     stepTimer.current = setTimeout(() => setStepIndex((i) => i + 1), SPEED_MS[speed] || 420)
     return () => {
       if (stepTimer.current) clearTimeout(stepTimer.current)
     }
-  }, [outcome, result, frames, stepIndex, speed, level, code, hintsUsed, finishOutcome])
+  }, [outcome, result, frames, stepIndex, speed, level, sourceCode, hintsUsed, attempts, finishOutcome])
 
   function handleStepButton() {
     if (outcome === 'stepping') {
@@ -423,15 +614,36 @@ export function GamePlayPage({ game }: { game: GameKind }) {
     void execute('step')
   }
 
+  function handlePickedChange(next: string[]) {
+    setPickedLines(next)
+    localStorage.setItem(pickedKey, JSON.stringify(next))
+  }
+
+  function handleValuesChange(next: string[]) {
+    const padded = Array.from({ length: level?.blanks?.length || 0 }, (_, index) => next[index] || '')
+    setBlankValues(padded)
+    localStorage.setItem(valuesKey, JSON.stringify(padded))
+  }
+
   function handleReset() {
     if (stepTimer.current) clearTimeout(stepTimer.current)
     if (!level) return
-    setCode(starterCode(level.mode, game))
+    if (isJigsaw) {
+      setPickedLines([])
+      localStorage.removeItem(pickedKey)
+    }
+    if (isMissingPiece) {
+      setBlankValues(Array.from({ length: level.blanks?.length || 0 }, () => ''))
+      localStorage.removeItem(valuesKey)
+    }
+    setCode(starterCode(level, game))
+    setAttempts(0)
     setResult(null)
     setOutcome('idle')
-    setPosition(level.start)
-    setVisited([`${level.start.row}-${level.start.col}`])
-    setTiles(level.rows)
+    const start = level.start || EMPTY_START
+    setPosition(start)
+    setVisited(level.start ? [`${start.row}-${start.col}`] : [])
+    setTiles(level.rows || [])
     setFrames([])
     setStepIndex(0)
     setActiveLine(null)
@@ -484,9 +696,9 @@ export function GamePlayPage({ game }: { game: GameKind }) {
   const errorLine = result?.error ? parseErrorLine(result.error.traceback) : null
   const isGuest = guest || apiGuest
   const lockedByLesson = !isGuest && !lessonReady
-  const totalGems = game === 'maze' && level ? [...level.rows.join('')].filter((c) => c === 'G').length : 0
+  const totalGems = game === 'maze' && level ? [...(level.rows || []).join('')].filter((c) => c === 'G').length : 0
   const gemCount = game === 'maze' ? countCollected(visited, level?.rows || []) : 0
-  const targetMismatches = game === 'farm' && level ? countMismatches(tiles, level.targets || level.rows) : 0
+  const targetMismatches = game === 'farm' && level ? countMismatches(tiles, level.targets || level.rows || []) : 0
   const lastLines = result?.game?.final?.lines ?? 0
 
   const status = outcome === 'won'
@@ -500,6 +712,47 @@ export function GamePlayPage({ game }: { game: GameKind }) {
   if (!level) {
     return <main className="max-w-7xl mx-auto p-gutter-xl"><p className="text-body-lg text-ink">That level does not exist. <Link to="/play" className="text-violet-deep underline">Back to Games Hub</Link></p></main>
   }
+
+  const unlockText = UNLOCK_TEXT[game]
+  const firstGoal = game === 'maze'
+    ? `Collect all ${totalGems} gem${totalGems === 1 ? '' : 's'} and reach the flag`
+    : game === 'farm'
+      ? 'Make every tile match the target field'
+      : isJigsaw
+        ? 'Build the exact program from the shuffled lines'
+        : isMissingPiece
+          ? 'Fill every blank with the right piece'
+          : isBugHunt
+            ? 'Fix the bugs so every test passes'
+            : GOAL_TEXT[game]
+  const secondGoal = isJigsaw
+    ? `Use only the lines the program needs (≤ ${level.targetLines} lines)`
+    : isMissingPiece
+      ? 'Get every blank correct on the first check'
+      : `Solve in ≤ ${level.targetLines} lines`
+  const secondGoalDone = isMissingPiece
+    ? outcome === 'won' && attempts === 0
+    : Boolean(result) && lastLines <= level.targetLines
+  const statusLine = game === 'maze' || game === 'farm'
+    ? `Ready at (${position.row}, ${position.col}) · Facing ${DIRECTIONS[position.dir]}`
+    : isJigsaw
+      ? 'Tap a line to place it — reorder with the arrows.'
+      : isMissingPiece
+        ? 'Fill every blank, then press Check.'
+        : isBugHunt
+          ? 'Read the checks, fix the bugs, then press Run.'
+          : 'Run your code when you are ready.'
+  const progressText = isJigsaw
+    ? `${pickedLines.length} / ${jigsawTokens.filter((token) => !token.spare).length} lines placed`
+    : isMissingPiece
+      ? `${blankValues.filter((value) => value.trim()).length} / ${level.blanks?.length || 0} blanks filled`
+      : isBugHunt
+        ? `${(result?.results || []).filter((r) => r.passed).length} / ${level.tests?.length || 0} checks passing`
+        : game === 'maze'
+          ? `${gemCount} / ${totalGems} Gems`
+          : game === 'farm'
+            ? `${targetMismatches} tiles to fix`
+            : ''
 
   const commandsNode: ReactNode = (
     <>
@@ -518,8 +771,7 @@ export function GamePlayPage({ game }: { game: GameKind }) {
             <Link to="/play" className="font-label text-label-sm text-violet-deep underline">← Games Hub</Link>
             <h1 className="font-display text-headline-lg text-ink">{meta.title} · Level {level.number}: {level.title}</h1>
             <p className="font-body text-body-sm text-ink-muted">
-              {level.difficulty} · {level.mode === 'blocks' ? 'Command blocks' : level.mode === 'arrange' ? 'Arrange lines' : 'Type your own code'} ·{' '}
-              {game === 'maze' ? `Goal: ${totalGems} gem${totalGems === 1 ? '' : 's'} then the flag` : 'Goal: every tile matches the target field'}
+              {level.difficulty} · {MODE_LABELS[level.mode] || 'Type your own code'} · Goal: {GOAL_TEXT[game]}
             </p>
           </div>
           <div className="flex items-center gap-gutter-sm">
@@ -575,9 +827,9 @@ export function GamePlayPage({ game }: { game: GameKind }) {
       {lockedByLesson && (
         <div className="rounded-xl bg-yellow-soft border-2 border-yellow p-gutter-md flex flex-wrap items-center gap-gutter-sm text-body-md text-on-yellow-soft">
           <Icon name="lock" className="text-title-md" />
-          <span>{game === 'maze' ? 'Finish Lesson 1' : 'Finish 3 Robot Maze levels'} to save stars and XP for {meta.title}.</span>
-          <Link to={game === 'maze' ? '/learn/1' : '/games/robot-maze/1'} className="font-label text-label-md text-violet-deep underline">
-            {game === 'maze' ? 'Go to Lesson 1' : 'Go to Robot Maze'}
+          <span>{unlockText.text} to save stars and XP for {meta.title}.</span>
+          <Link to={unlockText.to} className="font-label text-label-md text-violet-deep underline">
+            {unlockText.cta}
           </Link>
         </div>
       )}
@@ -585,22 +837,46 @@ export function GamePlayPage({ game }: { game: GameKind }) {
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg items-start">
         <section aria-label={`${meta.title} board and goals`} className="lg:col-span-6 flex flex-col gap-gutter-md">
-          {game === 'maze' ? (
+          {game === 'maze' && (
             <MazeBoard
-              rows={level.rows}
-              start={level.start}
+              rows={level.rows || []}
+              start={level.start || EMPTY_START}
               position={position}
               visited={visited}
               status={status}
               tone={outcome === 'won' ? 'won' : outcome === 'failed' || result?.error ? 'failed' : 'neutral'}
             />
-          ) : (
+          )}
+          {game === 'farm' && (
             <FarmBoard
               tiles={tiles}
-              targets={level.targets || level.rows}
+              targets={level.targets || level.rows || []}
               position={position}
               status={status}
               tone={outcome === 'won' ? 'won' : outcome === 'failed' || result?.error ? 'failed' : 'neutral'}
+            />
+          )}
+          {isJigsaw && (
+            <CodeJigsawBoard
+              tokens={jigsawTokens}
+              picked={pickedLines}
+              onChangePicked={handlePickedChange}
+              tone={outcome === 'won' ? 'won' : outcome === 'failed' ? 'failed' : 'neutral'}
+            />
+          )}
+          {isMissingPiece && (
+            <MissingPieceBoard
+              level={level}
+              values={blankValues}
+              onChange={handleValuesChange}
+              tone={outcome === 'won' ? 'won' : outcome === 'failed' ? 'failed' : 'neutral'}
+            />
+          )}
+          {isBugHunt && (
+            <BugHuntBoard
+              level={level}
+              results={result?.results || []}
+              outcome={outcome}
             />
           )}
 
@@ -608,15 +884,11 @@ export function GamePlayPage({ game }: { game: GameKind }) {
             <h2 className="font-headline text-headline-sm text-ink">Star Goals</h2>
             <div className="flex items-center gap-gutter-sm rounded-lg bg-cream border-2 border-cream-border p-gutter-sm">
               <Icon name="star" className="text-title-lg text-yellow-deep shrink-0" filled />
-              <span className="font-body text-body-sm text-ink">
-                {game === 'maze'
-                  ? `Collect all ${totalGems} gem${totalGems === 1 ? '' : 's'} and reach the flag`
-                  : 'Make every tile match the target field'}
-              </span>
+              <span className="font-body text-body-sm text-ink">{firstGoal}</span>
             </div>
             <div className="flex items-center gap-gutter-sm rounded-lg bg-cream border-2 border-cream-border p-gutter-sm">
-              <Icon name="star" className={`text-title-lg shrink-0 ${result && lastLines <= level.targetLines ? 'text-yellow-deep' : 'text-ink-subtle'}`} filled />
-              <span className="font-body text-body-sm text-ink tabular-nums">Solve in ≤ {level.targetLines} lines</span>
+              <Icon name="star" className={`text-title-lg shrink-0 ${secondGoalDone ? 'text-yellow-deep' : 'text-ink-subtle'}`} filled />
+              <span className="font-body text-body-sm text-ink tabular-nums">{secondGoal}</span>
             </div>
             <div className="flex items-center gap-gutter-sm rounded-lg bg-cream border-2 border-cream-border p-gutter-sm">
               <Icon name="star" className={`text-title-lg shrink-0 ${hintsUsed === 0 ? 'text-yellow-deep' : 'text-ink-subtle'}`} filled />
@@ -661,7 +933,17 @@ export function GamePlayPage({ game }: { game: GameKind }) {
                 aria-label="Ask Yuta about Python"
                 value={question}
                 onChange={(e) => setQuestion(e.target.value)}
-                placeholder={game === 'farm' ? 'Ask Yuta about loops, water() or an error…' : 'Ask Yuta about move(), loops or an error…'}
+                placeholder={
+                  game === 'farm'
+                    ? 'Ask Yuta about loops, water() or an error…'
+                    : isJigsaw
+                      ? 'Ask Yuta about order, indentation or loops…'
+                      : isMissingPiece
+                        ? 'Ask Yuta about quotes, operators or syntax…'
+                        : isBugHunt
+                          ? 'Ask Yuta about names, indentation or conditions…'
+                          : 'Ask Yuta about move(), loops or an error…'
+                }
                 className="flex-1 rounded-lg bg-cream border-2 border-cream-border px-3 py-2 font-body text-body-sm text-ink focus:border-violet focus:outline-none"
               />
               <button type="submit" className="px-3 py-2 rounded-md bg-violet-soft text-violet-deep border-2 border-violet font-label text-label-sm">Ask</button>
@@ -679,17 +961,35 @@ export function GamePlayPage({ game }: { game: GameKind }) {
         </section>
 
         <section aria-label={`${meta.title} Python code editor and controls`} className="lg:col-span-6 flex flex-col gap-gutter-md">
-          <CodeEditor
-            code={code}
-            onChange={setCode}
-            onRun={() => void execute('run')}
-            onCheck={handleStepButton}
-            filename={meta.filename}
-            errorLine={errorLine}
-            activeLine={activeLine}
-            shortcutHint="Ctrl+Enter Run · Ctrl+Shift+Enter Step"
-            commands={commandsNode}
-          />
+          {usesEditor ? (
+            <CodeEditor
+              code={code}
+              onChange={setCode}
+              onRun={() => void execute('run')}
+              onCheck={handleStepButton}
+              filename={meta.filename}
+              errorLine={errorLine}
+              activeLine={activeLine}
+              shortcutHint="Ctrl+Enter Run · Ctrl+Shift+Enter Step"
+              commands={commandsNode}
+            />
+          ) : (
+            <div className="rounded-xl bg-light-surface-container-lowest border-2 border-cream-border border-b-4 p-gutter-lg flex flex-col gap-gutter-sm">
+              <div className="flex items-center justify-between gap-gutter-sm">
+                <h2 className="font-headline text-headline-sm text-ink">Your program</h2>
+                <span className="font-code text-code-sm text-ink-muted">{meta.filename}</span>
+              </div>
+              <pre
+                aria-label="Program preview"
+                className="m-0 rounded-lg bg-ink border-2 border-ink p-gutter-md overflow-x-auto font-code text-code-md leading-7 whitespace-pre text-on-ink min-h-[9rem]"
+              >{sourceCode || '# Your program will appear here as you build it.'}</pre>
+              <p className="font-body text-body-sm text-ink-muted">
+                {isJigsaw
+                  ? 'Lines appear here in the order you place them. Indentation is kept exactly as shown on each line.'
+                  : 'Each blank you fill updates this preview of the complete program.'}
+              </p>
+            </div>
+          )}
 
           {level.mode === 'blocks' && (
             <div className="rounded-xl bg-light-surface-container-lowest border-2 border-cream-border border-b-4 p-gutter-md flex flex-col gap-gutter-sm">
@@ -730,22 +1030,35 @@ export function GamePlayPage({ game }: { game: GameKind }) {
           <div className="rounded-xl bg-light-surface-container-lowest border-2 border-cream-border border-b-4 p-gutter-lg flex flex-col gap-gutter-md">
             <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
               <div className="flex flex-wrap items-center gap-gutter-sm">
-                <button
-                  type="button"
-                  onClick={() => void execute('run')}
-                  disabled={busy}
-                  className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-md bg-mint text-on-mint border-2 border-mint-deep border-b-4 font-label text-label-lg hover:bg-mint-soft disabled:opacity-60"
-                >
-                  <Icon name="play_arrow" filled /> Run
-                </button>
-                <button
-                  type="button"
-                  onClick={handleStepButton}
-                  disabled={busy}
-                  className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-md bg-violet text-on-violet border-2 border-violet-deep border-b-4 font-label text-label-lg hover:bg-violet-deep disabled:opacity-60"
-                >
-                  <Icon name="step_over" filled /> {outcome === 'stepping' ? 'Pause' : 'Step'}
-                </button>
+                {usesEditor ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => void execute('run')}
+                      disabled={busy}
+                      className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-md bg-mint text-on-mint border-2 border-mint-deep border-b-4 font-label text-label-lg hover:bg-mint-soft disabled:opacity-60"
+                    >
+                      <Icon name="play_arrow" filled /> Run
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleStepButton}
+                      disabled={busy}
+                      className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-md bg-violet text-on-violet border-2 border-violet-deep border-b-4 font-label text-label-lg hover:bg-violet-deep disabled:opacity-60"
+                    >
+                      <Icon name="step_over" filled /> {outcome === 'stepping' ? 'Pause' : 'Step'}
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => void execute('run')}
+                    disabled={busy}
+                    className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-md bg-mint text-on-mint border-2 border-mint-deep border-b-4 font-label text-label-lg hover:bg-mint-soft disabled:opacity-60"
+                  >
+                    <Icon name="task_alt" filled /> Check
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={handleReset}
@@ -754,27 +1067,27 @@ export function GamePlayPage({ game }: { game: GameKind }) {
                   <Icon name="restart_alt" /> Reset
                 </button>
               </div>
-              <div className="flex flex-wrap items-center gap-gutter-sm">
-                <div role="group" aria-label="Execution speed" className="inline-flex items-center rounded-md bg-cream border-2 border-cream-border p-1 gap-1">
-                  <span className="font-label text-label-sm text-ink-muted px-2">Speed</span>
-                  {[1, 2, 4].map((s) => (
-                    <button
-                      key={s}
-                      type="button"
-                      onClick={() => setSpeed(s)}
-                      className={`px-2.5 py-1 rounded-sm font-label text-label-sm tabular-nums ${speed === s ? 'bg-violet text-on-violet' : 'text-ink-muted hover:text-ink'}`}
-                    >
-                      {s}x
-                    </button>
-                  ))}
+              {usesEditor && (
+                <div className="flex flex-wrap items-center gap-gutter-sm">
+                  <div role="group" aria-label="Execution speed" className="inline-flex items-center rounded-md bg-cream border-2 border-cream-border p-1 gap-1">
+                    <span className="font-label text-label-sm text-ink-muted px-2">Speed</span>
+                    {[1, 2, 4].map((s) => (
+                      <button
+                        key={s}
+                        type="button"
+                        onClick={() => setSpeed(s)}
+                        className={`px-2.5 py-1 rounded-sm font-label text-label-sm tabular-nums ${speed === s ? 'bg-violet text-on-violet' : 'text-ink-muted hover:text-ink'}`}
+                      >
+                        {s}x
+                      </button>
+                    ))}
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
-            <div className="rounded-lg bg-cream border-2 border-cream-border p-gutter-md flex items-center justify-between gap-gutter-sm font-code text-code-sm text-ink">
-              <span>{game === 'maze' ? `Ready at (${level.start.row}, ${level.start.col}) · Facing East` : `Ready at (${level.start.row}, ${level.start.col}) · Facing East`}</span>
-              <span className="tabular-nums">
-                {game === 'maze' ? `${gemCount} / ${totalGems} Gems` : `${targetMismatches} tiles to fix`}
-              </span>
+            <div className="rounded-lg bg-cream border-2 border-cream-border p-gutter-md flex flex-wrap items-center justify-between gap-gutter-sm font-code text-code-sm text-ink">
+              <span>{statusLine}</span>
+              {progressText && <span className="tabular-nums">{progressText}</span>}
             </div>
           </div>
 
@@ -822,7 +1135,12 @@ export function GamePlayPage({ game }: { game: GameKind }) {
               <p className="font-body text-body-md">
                 {result?.game?.reason || result?.error?.tip || meta.failureReason}
               </p>
-              <p className="font-body text-body-sm text-ink-muted">Tip: {level.hints[0]} Unlimited retries — press Run or Step after editing your code.</p>
+              <p className="font-body text-body-sm text-ink-muted">
+                Tip: {level.hints[0]}{' '}
+                {isJigsaw || isMissingPiece
+                  ? 'Unlimited retries — press Check again after changing your answer.'
+                  : 'Unlimited retries — press Run or Step after editing your code.'}
+              </p>
             </div>
           )}
         </section>

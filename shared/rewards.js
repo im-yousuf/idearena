@@ -154,6 +154,13 @@ export function lessonMastery({ stepsDone = 0, stepsTotal = 5, completed = false
 export const GAME_CONCEPTS = [
   { id: 'robot-maze', label: 'Robot Maze', concept: 'Sequence', icon: 'route' },
   { id: 'farm-bot', label: 'Farm Bot', concept: 'Loops', icon: 'agriculture' },
+  { id: 'pixel-painter', label: 'Pixel Painter', concept: 'Nested loops', icon: 'image' },
+  { id: 'snake-coder', label: 'Snake Coder', concept: 'While loops', icon: 'extension' },
+  { id: 'password-forge', label: 'Password Forge', concept: 'Strings', icon: 'vault' },
+  { id: 'inventory-quest', label: 'Inventory Quest', concept: 'Lists & dictionaries', icon: 'inventory' },
+  { id: 'code-jigsaw', label: 'Code Jigsaw', concept: 'Program flow', icon: 'widgets' },
+  { id: 'missing-piece', label: 'Missing Piece', concept: 'Syntax', icon: 'edit_note' },
+  { id: 'bug-hunt', label: 'Bug Hunt', concept: 'Debugging', icon: 'bug_report' },
 ]
 
 /** 0–100 mastery for a game from its levels (Phase 1–2 paths have 10 levels, 3 stars each). */

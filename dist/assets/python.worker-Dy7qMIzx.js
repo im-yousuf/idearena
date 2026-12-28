@@ -309,17 +309,76 @@ def _run_farm(code, config):
     }
     return result
 
+def _run_jigsaw(config):
+    """Code Jigsaw (PRD §9.12): compare the arranged lines with the expected program."""
+    assembled = str(config.get("assembled") or "")
+    expected = [str(line).rstrip() for line in (config.get("expected") or []) if str(line).strip()]
+    actual = [line.rstrip() for line in assembled.splitlines() if line.strip()]
+    won = bool(expected) and actual == expected
+    reason = ""
+    if not won:
+        if not actual:
+            reason = "Add lines from the shuffled pile to build your program."
+        elif len(actual) > len(expected):
+            reason = "Too many lines — some spare lines do not belong in the program."
+        elif len(actual) < len(expected):
+            reason = "Some lines are missing. Use every line the program needs."
+        else:
+            reason = "The lines are not in the right order or indentation yet."
+    result = {"stdout": "", "error": None, "results": []}
+    result["results"] = [{"name": "Lines in the right order", "passed": won, "message": reason}]
+    result["game"] = {
+        "won": won,
+        "reason": reason,
+        "frames": [],
+        "final": {"row": 0, "col": 0, "dir": 0, "steps": len(actual), "lines": len(actual)},
+    }
+    return result
+
+def _run_missing(config):
+    """Missing Piece (PRD §9.13): check each filled blank against the accepted answers."""
+    submitted = [str(v).strip() for v in (config.get("values") or [])]
+    groups = config.get("accepted") or []
+    wrong = []
+    for i, options in enumerate(groups):
+        value = submitted[i] if i < len(submitted) else ""
+        allowed = [str(option).strip() for option in options]
+        if value not in allowed:
+            wrong.append(i + 1)
+    won = len(wrong) == 0 and len(submitted) == len(groups)
+    if won:
+        reason = ""
+    elif wrong:
+        word = "needs" if len(wrong) == 1 else "need"
+        reason = "Blank " + ", ".join(str(n) for n in wrong) + " " + word + " another look."
+    else:
+        reason = "Fill every blank, then check again."
+    result = {"stdout": "", "error": None, "results": []}
+    result["results"] = [{"name": "All blanks are correct", "passed": won, "message": reason}]
+    result["game"] = {
+        "won": won,
+        "reason": reason,
+        "frames": [],
+        "final": {"row": 0, "col": 0, "dir": 0, "steps": 0, "lines": len(groups)},
+    }
+    return result
+
 def idearena_execute(request_json):
     req = json.loads(request_json)
     code = req.get("code", "")
     stdin_text = req.get("stdin", "")
     tests = req.get("tests", [])
     result = {"stdout": "", "error": None, "results": []}
+    game_id = req.get("game")
 
-    if req.get("game") == "maze":
+    if game_id == "maze":
         return json.dumps(_run_maze(code, req.get("gameConfig") or {}))
-    if req.get("game") == "farm":
+    if game_id == "farm":
         return json.dumps(_run_farm(code, req.get("gameConfig") or {}))
+    if game_id == "code-jigsaw":
+        return json.dumps(_run_jigsaw(req.get("gameConfig") or {}))
+    if game_id == "missing-piece":
+        return json.dumps(_run_missing(req.get("gameConfig") or {}))
 
     if not tests:
         tests = [{"name": "Run", "code": "pass"}]
@@ -346,5 +405,22 @@ def idearena_execute(request_json):
         except Exception as exc:
             result["results"].append({"name": test.get("name", "Check"), "passed": False, "message": type(exc).__name__ + ": " + str(exc)})
 
+    if game_id:
+        passed_all = bool(result["results"]) and all(item.get("passed") for item in result["results"])
+        reason = ""
+        if not passed_all:
+            first_fail = next((item for item in result["results"] if not item.get("passed")), None)
+            if first_fail:
+                reason = first_fail.get("message") or ("Check '" + str(first_fail.get("name", "Check")) + "' did not pass yet.")
+            else:
+                reason = "Some checks are not passing yet."
+        line_count = len([ln for ln in code.splitlines() if ln.strip() and not ln.strip().startswith("#")])
+        result["game"] = {
+            "won": passed_all,
+            "reason": reason,
+            "frames": [],
+            "final": {"row": 0, "col": 0, "dir": 0, "steps": 0, "lines": line_count},
+        }
+
     return json.dumps(result)
-`;let s=null,n=null;async function o(){return s||(n||(n=(async()=>{const t=new URL("/pyodide/",self.location.origin).href,e=await(await new Function("u","return import(u)")(t+"pyodide.mjs")).loadPyodide({indexURL:t});return e.runPython(i),s=e,e})()),n)}self.onmessage=async t=>{if(t.data.type==="init"){try{await o(),self.postMessage({type:"ready"})}catch(e){self.postMessage({type:"init-error",error:String(e)})}return}const{id:r,payload:a}=t.data;if(!(r===void 0||a===void 0))try{const e=await o(),l=JSON.parse(e.globals.get("idearena_execute")(a));self.postMessage({id:r,result:l})}catch(e){self.postMessage({id:r,error:String(e)})}}})();
+`;let s=null,n=null;async function a(){return s||(n||(n=(async()=>{const t=new URL("/pyodide/",self.location.origin).href,e=await(await new Function("u","return import(u)")(t+"pyodide.mjs")).loadPyodide({indexURL:t});return e.runPython(i),s=e,e})()),n)}self.onmessage=async t=>{if(t.data.type==="init"){try{await a(),self.postMessage({type:"ready"})}catch(e){self.postMessage({type:"init-error",error:String(e)})}return}const{id:r,payload:o}=t.data;if(!(r===void 0||o===void 0))try{const e=await a(),l=JSON.parse(e.globals.get("idearena_execute")(o));self.postMessage({id:r,result:l})}catch(e){self.postMessage({id:r,error:String(e)})}}})();

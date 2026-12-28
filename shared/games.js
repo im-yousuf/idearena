@@ -78,13 +78,56 @@ export const GAMES_PATH_1 = [
     unlockLesson: 8,
     levels: 10,
   },
+  // Phase 4A — practice games that recur after lessons (PRD §6, §15).
+  {
+    id: 'code-jigsaw',
+    title: 'Code Jigsaw',
+    concept: 'Program flow',
+    difficulty: 'Easy → Hard',
+    icon: 'widgets',
+    tone: 'violet',
+    route: '/games/code-jigsaw',
+    available: true,
+    unlockLesson: 1,
+    levels: 10,
+  },
+  {
+    id: 'missing-piece',
+    title: 'Missing Piece',
+    concept: 'Syntax',
+    difficulty: 'Easy → Hard',
+    icon: 'edit_note',
+    tone: 'yellow',
+    route: '/games/missing-piece',
+    available: true,
+    unlockLesson: 1,
+    levels: 10,
+  },
+  {
+    id: 'bug-hunt',
+    title: 'Bug Hunt',
+    concept: 'Debugging',
+    difficulty: 'Easy → Hard',
+    icon: 'bug_report',
+    tone: 'coral',
+    route: '/games/bug-hunt',
+    available: true,
+    unlockLesson: 1,
+    levels: 10,
+  },
 ]
 
 export const GAMES_COMING_SOON = [
+  { title: 'Gatekeeper', concept: 'Conditions', icon: 'rule', tone: 'violet' },
+  { title: 'Output Oracle', concept: 'Reading code', icon: 'terminal', tone: 'yellow' },
   { title: 'Bridge Builder', concept: 'Functions', icon: 'architecture', tone: 'yellow' },
-  { title: 'Treasure Hunter', concept: 'Conditionals', icon: 'key', tone: 'coral' },
+  { title: 'Treasure Hunter', concept: 'Conditions & loops', icon: 'key', tone: 'coral' },
+  { title: 'Drone Delivery', concept: 'Functions', icon: 'flight', tone: 'mint' },
   { title: 'Type Sorter', concept: 'Data types', icon: 'sort', tone: 'violet' },
   { title: 'Variable Vault', concept: 'Variables', icon: 'vault', tone: 'mint' },
+  { title: 'Search Detective', concept: 'Searching', icon: 'search', tone: 'violet' },
+  { title: 'Sorting Race', concept: 'Sorting', icon: 'swap_vert', tone: 'yellow' },
+  { title: 'Boss Battle', concept: 'Revision', icon: 'shield', tone: 'coral' },
 ]
 
 export function gameProgressSummary(progressRows) {
