@@ -6,7 +6,7 @@
   ],
   "routes": [
     { "src": "/api/(.*)", "dest": "/api/idearena.ts" },
-    { "src": "/(.*\\.(js|css|svg|ico|png|jpg|jpeg|woff2?|ttf|otf|eot|wasm|mjs))$", "dest": "/dist/$1" },
+    { "src": "/(.*\\.(js|css|svg|ico|png|jpg|jpeg|woff2?|ttf|otf|eot|wasm|mjs|json|zip))$", "dest": "/dist/$1" },
     { "src": "/(.*)", "dest": "/dist/index.html" }
   ],
   "env": {
