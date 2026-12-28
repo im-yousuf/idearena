@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { masteryBand } from '../../shared/rewards.js'
+import { GAMES_PATH_1 } from '../../shared/games.js'
 import { Button } from '../components/Button'
 import { Icon } from '../components/Icon'
 import { formatDate, formatDateTime, pct, timeAgo } from '../lib/format'
@@ -69,10 +70,7 @@ const LESSON_TARGETS = [
   { number: 3, title: 'Input and data types' },
   { number: 4, title: 'Operators and conditions' },
 ]
-const GAME_TARGETS = [
-  { id: 'robot-maze', title: 'Robot Maze' },
-  { id: 'farm-bot', title: 'Farm Bot' },
-]
+const GAME_TARGETS = GAMES_PATH_1.filter((g) => g.available).map((g) => ({ id: g.id, title: g.title }))
 
 const TONE_PANEL: Record<string, string> = {
   violet: 'bg-violet-soft border-violet text-on-violet-soft',
@@ -379,7 +377,8 @@ export function TeacherDashboardPage() {
       </section>
 
       {/* Tabs */}
-      <div role="tablist" aria-label="Dashboard sections" className="flex flex-wrap gap-gutter-sm border-b-2 border-cream-border pb-gutter-sm">
+      <div className="flex flex-wrap items-center justify-between gap-gutter-sm border-b-2 border-cream-border pb-gutter-sm">
+      <div role="tablist" aria-label="Dashboard sections" className="flex flex-wrap gap-gutter-sm">
         {TABS.map((t) => {
           const active = tab === t.id
           return (
@@ -400,6 +399,13 @@ export function TeacherDashboardPage() {
             </button>
           )
         })}
+      </div>
+      <Link
+        to="/gallery"
+        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-light-surface-container-lowest text-ink border-2 border-cream-border font-label text-label-md hover:border-violet"
+      >
+        <Icon name="image" className="text-title-md" /> Pixel gallery
+      </Link>
       </div>
 
       {error && <div role="alert" className="rounded-md bg-coral-soft border-2 border-coral text-on-coral-soft p-gutter-sm font-body text-body-md">{error}</div>}

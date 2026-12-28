@@ -19,6 +19,7 @@ import { LearnIndexPage } from './pages/LearnIndexPage'
 import { LessonRoute } from './pages/LessonWorkspacePage'
 import { GamePlayPage } from './pages/GamePlayPage'
 import { GamesHubPage } from './pages/GamesHubPage'
+import { GalleryPage } from './pages/GalleryPage'
 import { LoginPage } from './pages/LoginPage'
 import { NotificationsPage } from './pages/NotificationsPage'
 import { PlaygroundPage } from './pages/PlaygroundPage'
@@ -59,6 +60,7 @@ export function App() {
             <Route path="/demo" element={<LessonRoute demo />} />
             <Route path="/playground" element={<PlaygroundPage />} />
             <Route path="/play" element={<GamesHubPage />} />
+            <Route path="/gallery" element={<Protected><GalleryPage /></Protected>} />
             <Route path="/games/robot-maze" element={<GamePlayPage game="maze" />} />
             <Route path="/games/robot-maze/:levelNumber" element={<GamePlayPage game="maze" />} />
             <Route path="/games/farm-bot" element={<GamePlayPage game="farm" />} />
@@ -67,6 +69,8 @@ export function App() {
             <Route path="/games/pixel-painter/:levelNumber" element={<GamePlayPage game="pixel-painter" />} />
             <Route path="/games/snake-coder" element={<GamePlayPage game="snake-coder" />} />
             <Route path="/games/snake-coder/:levelNumber" element={<GamePlayPage game="snake-coder" />} />
+            <Route path="/games/treasure-hunter" element={<GamePlayPage game="treasure-hunter" />} />
+            <Route path="/games/treasure-hunter/:levelNumber" element={<GamePlayPage game="treasure-hunter" />} />
             <Route path="/games/password-forge" element={<GamePlayPage game="password-forge" />} />
             <Route path="/games/password-forge/:levelNumber" element={<GamePlayPage game="password-forge" />} />
             <Route path="/games/inventory-quest" element={<GamePlayPage game="inventory-quest" />} />

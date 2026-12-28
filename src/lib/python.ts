@@ -5,9 +5,33 @@ export type MazeFrame = {
   row: number
   col: number
   dir: number
-  gemsLeft: number
   steps: number
   tiles?: string[]
+  gemsLeft?: number
+  keys?: number
+  mapIndex?: number
+  eaten?: number
+}
+
+export type GameFinal = {
+  row: number
+  col: number
+  dir: number
+  steps: number
+  lines: number
+  tiles?: string[]
+  gemsLeft?: number
+  totalGems?: number
+  keys?: number
+  mapIndex?: number
+  mapCount?: number
+  mapsSolved?: number
+  painted?: number
+  matched?: number
+  missing?: number
+  extra?: number
+  eaten?: number
+  foodTotal?: number
 }
 
 export type PythonResult = {
@@ -18,7 +42,7 @@ export type PythonResult = {
     won: boolean
     reason: string
     frames: MazeFrame[]
-    final: { row: number; col: number; dir: number; gemsLeft: number; totalGems: number; steps: number; lines: number; tiles?: string[] }
+    final: GameFinal
   }
 }
 

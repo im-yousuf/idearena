@@ -368,6 +368,544 @@ def _run_missing(config):
     }
     return result
 
+def _run_pixel(code, config):
+    """Pixel Painter (PRD §9.10): paint pixels with paint(x, y) until the canvas matches."""
+    width = int(config.get("width") or 6)
+    height = int(config.get("height") or 6)
+    free = bool(config.get("free"))
+    min_pixels = int(config.get("minPixels") or 0)
+    target = set()
+    for r, line in enumerate(config.get("target") or []):
+        for c, ch in enumerate(str(line)):
+            if ch == "#":
+                target.add((c, r))
+    pixels = set()
+    frames = []
+    state = {"line": 0, "steps": 0}
+
+    def _render():
+        rows = []
+        for r in range(height):
+            rows.append("".join("#" if (c, r) in pixels else "." for c in range(width)))
+        return rows
+
+    def _snapshot():
+        return {
+            "line": int(state["line"]),
+            "row": 0,
+            "col": 0,
+            "dir": 0,
+            "steps": state["steps"],
+            "tiles": _render(),
+        }
+
+    def _trace(frame, event, arg):
+        if frame.f_code.co_filename == "submission.py" and event == "line":
+            state["line"] = frame.f_lineno
+        return _trace
+
+    def paint(x, y):
+        state["steps"] += 1
+        if state["steps"] > 500:
+            raise _GameFail("Your brush ran out of paint! Check for an endless loop.")
+        if isinstance(x, bool) or isinstance(y, bool) or not isinstance(x, (int, float)) or not isinstance(y, (int, float)):
+            raise _GameFail("paint(x, y) needs two numbers: the column x and the row y.")
+        ix = int(x)
+        iy = int(y)
+        if ix != x or iy != y or ix < 0 or iy < 0 or ix >= width or iy >= height:
+            raise _GameFail("paint(x, y) must stay on the canvas: x is 0 to " + str(width - 1) + " and y is 0 to " + str(height - 1) + ".")
+        pixels.add((ix, iy))
+        frames.append(_snapshot())
+
+    ns = {"__name__": "__main__", "paint": paint}
+    buf = io.StringIO()
+    result = {"stdout": "", "error": None, "results": []}
+    won = False
+    reason = ""
+    frames.append(_snapshot())
+    try:
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+            sys.settrace(_trace)
+            try:
+                exec(compile(code, "submission.py", "exec"), ns)
+            finally:
+                sys.settrace(None)
+        if free:
+            has_loop = ("for " in code) or ("while " in code)
+            if len(pixels) < min_pixels:
+                reason = "Your canvas needs at least " + str(min_pixels) + " painted pixels — it has " + str(len(pixels)) + "."
+            elif not has_loop:
+                reason = "Use a loop (for or while) to paint your picture."
+            else:
+                won = True
+        else:
+            missing = target - pixels
+            extra = pixels - target
+            if not pixels:
+                reason = "The canvas is blank. Call paint(x, y) inside your loops."
+            elif missing or extra:
+                parts = []
+                if missing:
+                    parts.append(str(len(missing)) + " target pixel" + ("s" if len(missing) != 1 else "") + " still unpainted")
+                if extra:
+                    parts.append(str(len(extra)) + " extra pixel" + ("s" if len(extra) != 1 else "") + " not in the target")
+                reason = "The picture does not match yet: " + " and ".join(parts) + "."
+            else:
+                won = True
+    except _GameFail as exc:
+        reason = str(exc)
+        result["error"] = {"type": "PixelError", "message": reason, "tip": "paint(x, y) uses x for the column and y for the row, starting at 0.", "traceback": ""}
+    except Exception as exc:
+        error_type = type(exc).__name__
+        message = str(exc)
+        result["error"] = _friendly(error_type, message)
+        result["error"]["traceback"] = traceback.format_exc(limit=4)
+    finally:
+        sys.settrace(None)
+
+    result["stdout"] = buf.getvalue()
+    result["results"] = [{"name": "Free art with loops" if free else "Picture matches the target", "passed": won, "message": reason}]
+    paint_count = len(pixels)
+    matched = len(pixels & target) if not free else paint_count
+    result["game"] = {
+        "won": won,
+        "reason": reason,
+        "frames": frames,
+        "final": {
+            "row": 0,
+            "col": 0,
+            "dir": 0,
+            "steps": state["steps"],
+            "lines": len([ln for ln in code.splitlines() if ln.strip() and not ln.strip().startswith("#")]),
+            "tiles": _render(),
+            "painted": paint_count,
+            "matched": matched,
+            "missing": len(target - pixels) if not free else 0,
+            "extra": len(pixels - target) if not free else 0,
+        },
+    }
+    return result
+
+
+def _run_snake(code, config):
+    """Snake Coder (PRD §9.9): steer with while loops, eat all food and avoid walls/body."""
+    grid = [list(str(r)) for r in (config.get("rows") or [])]
+    start = config.get("start") or {"row": 0, "col": 0, "dir": 0}
+    height = len(grid)
+    width = len(grid[0]) if grid else 0
+    start_row = int(start.get("row", 0))
+    start_col = int(start.get("col", 0))
+    dir0 = int(start.get("dir", 0)) % 4
+    length = max(1, int(config.get("length") or 1))
+    foods = set()
+    for item in (config.get("foods") or []):
+        if isinstance(item, (list, tuple)) and len(item) >= 2:
+            foods.add((int(item[0]), int(item[1])))
+    for r, line in enumerate(grid):
+        for c, ch in enumerate(line):
+            if ch == "F":
+                foods.add((r, c))
+                grid[r][c] = "."
+            elif ch in ("S", "o"):
+                grid[r][c] = "."
+    dr0, dc0 = _DIRS[dir0]
+    body = [(start_row - dr0 * i, start_col - dc0 * i) for i in range(length)]
+    total_food = len(foods)
+    state = {"dir": dir0, "steps": 0, "eaten": 0, "line": 0}
+    frames = []
+
+    def _cell(r, c):
+        if r < 0 or c < 0 or r >= height or c >= width:
+            return "#"
+        return grid[r][c]
+
+    def _blocked(r, c):
+        if _cell(r, c) == "#":
+            return True
+        return (r, c) in body
+
+    def _ahead(direction=None):
+        d = state["dir"] if direction is None else direction
+        dr, dc = _DIRS[d]
+        return body[0][0] + dr, body[0][1] + dc
+
+    def _render():
+        rows = []
+        body_tail = set(body[1:])
+        food_set = set(foods)
+        for r in range(height):
+            out = []
+            for c in range(width):
+                if (r, c) == body[0]:
+                    out.append("S")
+                elif (r, c) in body_tail:
+                    out.append("o")
+                elif (r, c) in food_set:
+                    out.append("F")
+                else:
+                    out.append(grid[r][c])
+            rows.append("".join(out))
+        return rows
+
+    def _snapshot():
+        return {
+            "line": int(state["line"]),
+            "row": body[0][0],
+            "col": body[0][1],
+            "dir": state["dir"],
+            "steps": state["steps"],
+            "eaten": state["eaten"],
+            "tiles": _render(),
+        }
+
+    def _trace(frame, event, arg):
+        if frame.f_code.co_filename == "submission.py" and event == "line":
+            state["line"] = frame.f_lineno
+        return _trace
+
+    def _tick():
+        state["steps"] += 1
+        if state["steps"] > 160:
+            raise _GameFail("The snake ran out of energy! Check for an endless loop.")
+
+    def move():
+        _tick()
+        nr, nc = _ahead()
+        if _cell(nr, nc) == "#":
+            raise _GameFail("The snake bumped into a wall while facing " + _DIR_NAMES[state["dir"]] + ". Check wall_ahead() before moving.")
+        if (nr, nc) in body:
+            raise _GameFail("The snake bit its own tail! Plan turns so the head does not run into the body.")
+        ate = (nr, nc) in foods
+        foods.discard((nr, nc))
+        body.insert(0, (nr, nc))
+        if ate:
+            state["eaten"] += 1
+        else:
+            body.pop()
+        frames.append(_snapshot())
+        if not foods:
+            raise _GameWin()
+
+    def turn_left():
+        _tick()
+        state["dir"] = (state["dir"] + 3) % 4
+        frames.append(_snapshot())
+
+    def turn_right():
+        _tick()
+        state["dir"] = (state["dir"] + 1) % 4
+        frames.append(_snapshot())
+
+    def food_ahead():
+        nr, nc = _ahead()
+        return (nr, nc) in foods
+
+    def wall_ahead():
+        nr, nc = _ahead()
+        return _blocked(nr, nc)
+
+    def food_left():
+        nr, nc = _ahead((state["dir"] + 3) % 4)
+        return (nr, nc) in foods
+
+    def food_right():
+        nr, nc = _ahead((state["dir"] + 1) % 4)
+        return (nr, nc) in foods
+
+    def wall_left():
+        nr, nc = _ahead((state["dir"] + 3) % 4)
+        return _blocked(nr, nc)
+
+    def wall_right():
+        nr, nc = _ahead((state["dir"] + 1) % 4)
+        return _blocked(nr, nc)
+
+    ns = {
+        "__name__": "__main__",
+        "move": move,
+        "turn_left": turn_left,
+        "turn_right": turn_right,
+        "food_ahead": food_ahead,
+        "wall_ahead": wall_ahead,
+        "wall_left": wall_left,
+        "wall_right": wall_right,
+        "food_left": food_left,
+        "food_right": food_right,
+    }
+    buf = io.StringIO()
+    result = {"stdout": "", "error": None, "results": []}
+    won = False
+    reason = ""
+    frames.append(_snapshot())
+    try:
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+            sys.settrace(_trace)
+            try:
+                exec(compile(code, "submission.py", "exec"), ns)
+            finally:
+                sys.settrace(None)
+        if not foods:
+            won = True
+        else:
+            reason = "The snake stopped with " + str(len(foods)) + " food left. Keep it moving inside a while loop."
+    except _GameWin:
+        won = True
+    except _GameFail as exc:
+        reason = str(exc)
+        result["error"] = {"type": "SnakeError", "message": reason, "tip": "Check wall_ahead() before move() and turn away from walls.", "traceback": ""}
+    except Exception as exc:
+        error_type = type(exc).__name__
+        message = str(exc)
+        result["error"] = _friendly(error_type, message)
+        result["error"]["traceback"] = traceback.format_exc(limit=4)
+    finally:
+        sys.settrace(None)
+
+    result["stdout"] = buf.getvalue()
+    result["results"] = [{"name": "Eat all the food without crashing", "passed": won, "message": reason}]
+    result["game"] = {
+        "won": won,
+        "reason": reason,
+        "frames": frames,
+        "final": {
+            "row": body[0][0],
+            "col": body[0][1],
+            "dir": state["dir"],
+            "steps": state["steps"],
+            "lines": len([ln for ln in code.splitlines() if ln.strip() and not ln.strip().startswith("#")]),
+            "tiles": _render(),
+            "eaten": state["eaten"],
+            "foodTotal": total_food,
+        },
+    }
+    return result
+
+
+def _run_treasure(code, config):
+    """Treasure Hunter (PRD §9.8): run the same program on every map until all treasures are found."""
+    maps = config.get("maps") or []
+    all_frames = []
+    results = []
+    buf = io.StringIO()
+    result = {"stdout": "", "error": None, "results": []}
+    overall_won = bool(maps)
+    reason = "" if maps else "No dungeon maps were provided."
+    overall_error = None
+    maps_solved = 0
+    total_steps = 0
+    last = {"row": 0, "col": 0, "dir": 0, "keys": 0, "mapIndex": 0, "tiles": []}
+
+    for mi, map_cfg in enumerate(maps):
+        grid = [list(str(r)) for r in (map_cfg.get("rows") or [])]
+        start = map_cfg.get("start") or {"row": 0, "col": 0, "dir": 0}
+        height = len(grid)
+        width = len(grid[0]) if grid else 0
+        state = {
+            "row": int(start.get("row", 0)),
+            "col": int(start.get("col", 0)),
+            "dir": int(start.get("dir", 0)) % 4,
+            "keys": 0,
+            "steps": 0,
+            "line": 0,
+        }
+
+        def _tile(r, c, grid=grid, height=height, width=width):
+            if r < 0 or c < 0 or r >= height or c >= width:
+                return "#"
+            return grid[r][c]
+
+        def _ahead(direction=None, state=state):
+            d = state["dir"] if direction is None else direction
+            dr, dc = _DIRS[d]
+            return state["row"] + dr, state["col"] + dc
+
+        def _render(grid=grid, height=height, width=width):
+            rows = []
+            for r in range(height):
+                line = []
+                for c in range(width):
+                    ch = grid[r][c]
+                    line.append("." if ch == "S" else ch)
+                rows.append("".join(line))
+            return rows
+
+        def _snapshot(state=state, mi=mi):
+            return {
+                "line": int(state["line"]),
+                "row": state["row"],
+                "col": state["col"],
+                "dir": state["dir"],
+                "steps": total_steps + state["steps"],
+                "keys": state["keys"],
+                "mapIndex": mi,
+                "tiles": _render(),
+            }
+
+        def _trace(frame, event, arg, state=state):
+            if frame.f_code.co_filename == "submission.py" and event == "line":
+                state["line"] = frame.f_lineno
+            return _trace
+
+        def _tick(state=state):
+            state["steps"] += 1
+            if state["steps"] > 260:
+                raise _GameFail("The hunter ran out of energy! Check for an endless loop.")
+
+        def move(state=state):
+            _tick(state)
+            nr, nc = _ahead()
+            tile = _tile(nr, nc)
+            if tile == "#":
+                raise _GameFail("The hunter bumped into a wall while facing " + _DIR_NAMES[state["dir"]] + ". Try turn_left() or turn_right().")
+            if tile == "K":
+                raise _GameFail("A key is in the way. Use take_key() when key_ahead() is True before moving.")
+            if tile == "D":
+                raise _GameFail("A locked door blocks the way. Use open_door() when door_ahead() is True and you have a key.")
+            state["row"], state["col"] = nr, nc
+            all_frames.append(_snapshot())
+            if tile == "T":
+                raise _GameWin()
+
+        def turn_left(state=state):
+            _tick(state)
+            state["dir"] = (state["dir"] + 3) % 4
+            all_frames.append(_snapshot())
+
+        def turn_right(state=state):
+            _tick(state)
+            state["dir"] = (state["dir"] + 1) % 4
+            all_frames.append(_snapshot())
+
+        def take_key(state=state):
+            _tick(state)
+            nr, nc = _ahead()
+            if _tile(nr, nc) != "K":
+                raise _GameFail("There is no key directly ahead. Move next to a key first.")
+            grid[nr][nc] = "."
+            state["keys"] += 1
+            all_frames.append(_snapshot())
+
+        def open_door(state=state):
+            _tick(state)
+            nr, nc = _ahead()
+            if _tile(nr, nc) != "D":
+                raise _GameFail("There is no door directly ahead to open.")
+            if state["keys"] <= 0:
+                raise _GameFail("You need a key before opening this door.")
+            grid[nr][nc] = "."
+            state["keys"] -= 1
+            all_frames.append(_snapshot())
+
+        def key_ahead():
+            nr, nc = _ahead()
+            return _tile(nr, nc) == "K"
+
+        def door_ahead():
+            nr, nc = _ahead()
+            return _tile(nr, nc) == "D"
+
+        def treasure_ahead():
+            nr, nc = _ahead()
+            return _tile(nr, nc) == "T"
+
+        def wall_ahead():
+            nr, nc = _ahead()
+            return _tile(nr, nc) == "#"
+
+        def wall_left(state=state):
+            nr, nc = _ahead((state["dir"] + 3) % 4)
+            return _tile(nr, nc) == "#"
+
+        def wall_right(state=state):
+            nr, nc = _ahead((state["dir"] + 1) % 4)
+            return _tile(nr, nc) == "#"
+
+        ns = {
+            "__name__": "__main__",
+            "move": move,
+            "turn_left": turn_left,
+            "turn_right": turn_right,
+            "take_key": take_key,
+            "open_door": open_door,
+            "key_ahead": key_ahead,
+            "door_ahead": door_ahead,
+            "treasure_ahead": treasure_ahead,
+            "wall_ahead": wall_ahead,
+            "wall_left": wall_left,
+            "wall_right": wall_right,
+        }
+        map_won = False
+        map_reason = ""
+        map_error = None
+        all_frames.append(_snapshot())
+        try:
+            with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+                sys.settrace(_trace)
+                try:
+                    exec(compile(code, "submission.py", "exec"), ns)
+                finally:
+                    sys.settrace(None)
+            map_reason = "The hunter stopped before reaching the treasure. Keep moving inside a loop until treasure_ahead() is True."
+        except _GameWin:
+            map_won = True
+        except _GameFail as exc:
+            map_reason = str(exc)
+            map_error = {"type": "TreasureError", "message": map_reason, "tip": "Check the tile ahead: key_ahead(), door_ahead(), wall_ahead() and treasure_ahead().", "traceback": ""}
+        except Exception as exc:
+            error_type = type(exc).__name__
+            message = str(exc)
+            map_reason = str(exc)
+            map_error = _friendly(error_type, message)
+            map_error["traceback"] = traceback.format_exc(limit=4)
+        finally:
+            sys.settrace(None)
+
+        total_steps += state["steps"]
+        last = {
+            "row": state["row"],
+            "col": state["col"],
+            "dir": state["dir"],
+            "keys": state["keys"],
+            "mapIndex": mi,
+            "tiles": _render(),
+        }
+        if map_won:
+            maps_solved += 1
+            results.append({"name": "Map " + str(mi + 1) + ": Reach the treasure", "passed": True, "message": ""})
+        else:
+            overall_won = False
+            prefix = "Map " + str(mi + 1) + ": "
+            reason = prefix + map_reason
+            if map_error:
+                map_error["message"] = reason
+                overall_error = map_error
+            results.append({"name": "Map " + str(mi + 1) + ": Reach the treasure", "passed": False, "message": reason})
+            break
+
+    result["stdout"] = buf.getvalue()
+    result["results"] = results
+    if overall_error:
+        result["error"] = overall_error
+    result["game"] = {
+        "won": overall_won,
+        "reason": reason,
+        "frames": all_frames,
+        "final": {
+            "row": last["row"],
+            "col": last["col"],
+            "dir": last["dir"],
+            "keys": last["keys"],
+            "mapIndex": last["mapIndex"],
+            "mapCount": len(maps),
+            "mapsSolved": maps_solved,
+            "steps": total_steps,
+            "lines": len([ln for ln in code.splitlines() if ln.strip() and not ln.strip().startswith("#")]),
+            "tiles": last["tiles"],
+        },
+    }
+    return result
+
+
 def idearena_execute(request_json):
     req = json.loads(request_json)
     code = req.get("code", "")
@@ -384,6 +922,12 @@ def idearena_execute(request_json):
         return json.dumps(_run_jigsaw(req.get("gameConfig") or {}))
     if game_id == "missing-piece":
         return json.dumps(_run_missing(req.get("gameConfig") or {}))
+    if game_id == "pixel-painter":
+        return json.dumps(_run_pixel(code, req.get("gameConfig") or {}))
+    if game_id == "snake-coder":
+        return json.dumps(_run_snake(code, req.get("gameConfig") or {}))
+    if game_id == "treasure-hunter":
+        return json.dumps(_run_treasure(code, req.get("gameConfig") or {}))
 
     if not tests:
         tests = [{"name": "Run", "code": "pass"}]

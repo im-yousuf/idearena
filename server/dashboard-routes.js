@@ -334,7 +334,7 @@ export function registerDashboardRoutes(app) {
     }
     if (kind === 'game') {
       const meta = GAMES_PATH_1.find((g) => g.id === game)
-      if (!meta) return res.status(400).json({ error: 'Choose Robot Maze or Farm Bot.' })
+      if (!meta) return res.status(400).json({ error: 'Choose a game from the list.' })
       if (targetNumber > meta.levels) return res.status(400).json({ error: `${meta.title} has levels 1–${meta.levels}.` })
     }
     if (dueRaw) {

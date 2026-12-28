@@ -156,6 +156,7 @@ export const GAME_CONCEPTS = [
   { id: 'farm-bot', label: 'Farm Bot', concept: 'Loops', icon: 'agriculture' },
   { id: 'pixel-painter', label: 'Pixel Painter', concept: 'Nested loops', icon: 'image' },
   { id: 'snake-coder', label: 'Snake Coder', concept: 'While loops', icon: 'extension' },
+  { id: 'treasure-hunter', label: 'Treasure Hunter', concept: 'Conditions & loops', icon: 'key' },
   { id: 'password-forge', label: 'Password Forge', concept: 'Strings', icon: 'vault' },
   { id: 'inventory-quest', label: 'Inventory Quest', concept: 'Lists & dictionaries', icon: 'inventory' },
   { id: 'code-jigsaw', label: 'Code Jigsaw', concept: 'Program flow', icon: 'widgets' },

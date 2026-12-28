@@ -84,6 +84,11 @@ export function GamesHubPage() {
             <Icon name="star" className="text-title-md text-yellow-deep" filled />
             <span className="tabular-nums">{totalStars} stars earned</span>
           </span>
+          {!data?.guest && (
+            <Link to="/gallery" className="inline-flex items-center gap-1.5 font-label text-label-md text-violet-deep underline">
+              <Icon name="image" className="text-title-md" /> Class gallery
+            </Link>
+          )}
         </div>
       </section>
 

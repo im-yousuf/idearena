@@ -5,6 +5,7 @@ import { MAZE_LEVELS, buildMazePayload, evaluateMazeStars, getMazeLevel } from '
 import { FARM_LEVELS, buildFarmPayload, evaluateFarmStars, getFarmLevel } from '../../shared/farm.js'
 import { PIXEL_PAINTER_LEVELS, buildPixelPainterPayload, evaluatePixelPainterStars, getPixelPainterLevel } from '../../shared/pixel-painter.js'
 import { SNAKE_CODER_LEVELS, buildSnakeCoderPayload, evaluateSnakeCoderStars, getSnakeCoderLevel } from '../../shared/snake-coder.js'
+import { TREASURE_HUNTER_LEVELS, buildTreasureHunterPayload, evaluateTreasureHunterStars, getTreasureHunterLevel } from '../../shared/treasure-hunter.js'
 import { PASSWORD_FORGE_LEVELS, buildPasswordForgePayload, evaluatePasswordForgeStars, getPasswordForgeLevel } from '../../shared/password-forge.js'
 import { INVENTORY_QUEST_LEVELS, buildInventoryQuestPayload, evaluateInventoryQuestStars, getInventoryQuestLevel } from '../../shared/inventory-quest.js'
 import { CODE_JIGSAW_LEVELS, buildCodeJigsawPayload, buildJigsawTokens, evaluateCodeJigsawStars, getCodeJigsawLevel } from '../../shared/code-jigsaw.js'
@@ -18,6 +19,9 @@ import { FriendlyErrorCard } from '../components/FriendlyErrorCard'
 import { Icon } from '../components/Icon'
 import { MazeBoard } from '../components/MazeBoard'
 import { MissingPieceBoard } from '../components/MissingPieceBoard'
+import { PixelPainterBoard } from '../components/PixelPainterBoard'
+import { SnakeBoard } from '../components/SnakeBoard'
+import { TreasureHunterBoard } from '../components/TreasureHunterBoard'
 import { YutaAvatar } from '../components/YutaCard'
 import { useAuth } from '../context/AuthContext'
 import { runInBrowserPython, warmBrowserPython } from '../lib/python'
@@ -29,6 +33,7 @@ export type GameKind =
   | 'farm'
   | 'pixel-painter'
   | 'snake-coder'
+  | 'treasure-hunter'
   | 'password-forge'
   | 'inventory-quest'
   | 'code-jigsaw'
@@ -42,6 +47,7 @@ const GOAL_TEXT: Record<GameKind, string> = {
   farm: 'Make every tile match the target field',
   'pixel-painter': 'Recreate the target picture with nested loops',
   'snake-coder': 'Steer the snake to eat the food without crashing',
+  'treasure-hunter': 'Collect keys, open doors and reach the treasure on every map',
   'password-forge': 'Build or check a password against the rules',
   'inventory-quest': 'Add, remove, find and count backpack items',
   'code-jigsaw': 'Arrange the shuffled lines into a working program',
@@ -92,9 +98,17 @@ type GameLevel = {
   inputMode?: 'choices' | 'type'
   spare?: string[]
   tests?: Array<{ name: string; code: string }>
+  width?: number
+  height?: number
+  target?: string[] | null
+  free?: boolean
+  minPixels?: number
+  foods?: number[][]
+  length?: number
+  maps?: Array<{ name?: string; rows: string[]; start: { row: number; col: number; dir: number } }>
 }
 
-type GameFrame = MazeFrame & { tiles?: string[] }
+type GameFrame = MazeFrame & { tiles?: string[]; keys?: number; mapIndex?: number; eaten?: number }
 
 const SPEED_MS: Record<number, number> = { 1: 420, 2: 210, 4: 100 }
 const DIRECTIONS = ['East', 'South', 'West', 'North']
@@ -149,11 +163,12 @@ const GAME_META = {
     evaluateStars: evaluatePixelPainterStars,
     failureReason: 'Run your code to paint the target picture.',
     tutorConcept: 'nested_loops',
-    commands: ['paint(x, y)', 'for i in range(N):'],
+    commands: ['paint(x, y)', 'for i in range(N):', 'if (x + y) % 2 == 0:'],
     blocks: [
       { label: 'paint(x, y)', insert: 'paint(x, y)' },
       { label: 'for y in range(N):', insert: 'for y in range(N):\n    ' },
       { label: 'for x in range(N):', insert: 'for x in range(N):\n        ' },
+      { label: 'if condition:', insert: 'if (x + y) % 2 == 0:\n    ' },
     ],
   },
   'snake-coder': {
@@ -166,12 +181,35 @@ const GAME_META = {
     evaluateStars: evaluateSnakeCoderStars,
     failureReason: 'Run your code to guide the snake to the food.',
     tutorConcept: 'while_loops',
-    commands: ['move()', 'turn_left()', 'turn_right()', 'while True:'],
+    commands: ['move()', 'turn_left()', 'turn_right()', 'while True:', 'food_ahead()', 'wall_ahead()', 'wall_left()'],
     blocks: [
       { label: 'move()', insert: 'move()' },
       { label: 'turn_left()', insert: 'turn_left()' },
       { label: 'turn_right()', insert: 'turn_right()' },
       { label: 'while True:', insert: 'while True:\n    ' },
+      { label: 'if wall_ahead(): turn_right()', insert: 'if wall_ahead():\n    turn_right()\nelse:\n    move()' },
+    ],
+  },
+  'treasure-hunter': {
+    apiId: 'treasure-hunter',
+    title: 'Treasure Hunter',
+    filename: 'treasure_hunter.py',
+    levels: TREASURE_HUNTER_LEVELS,
+    getLevel: getTreasureHunterLevel,
+    buildPayload: buildTreasureHunterPayload,
+    evaluateStars: evaluateTreasureHunterStars,
+    failureReason: 'Run your code so the hunter finds the treasure on every map.',
+    tutorConcept: 'conditions',
+    commands: ['move()', 'turn_left()', 'turn_right()', 'take_key()', 'open_door()', 'key_ahead()', 'door_ahead()', 'treasure_ahead()', 'wall_ahead()', 'wall_left()'],
+    blocks: [
+      { label: 'move()', insert: 'move()' },
+      { label: 'take_key()', insert: 'take_key()' },
+      { label: 'open_door()', insert: 'open_door()' },
+      { label: 'turn_left()', insert: 'turn_left()' },
+      { label: 'turn_right()', insert: 'turn_right()' },
+      { label: 'while not treasure_ahead():', insert: 'while not treasure_ahead():\n    ' },
+      { label: 'if key_ahead(): take_key()', insert: 'if key_ahead():\n    take_key()' },
+      { label: 'if door_ahead(): open_door()', insert: 'if door_ahead():\n    open_door()' },
     ],
   },
   'password-forge': {
@@ -259,8 +297,46 @@ function parseErrorLine(traceback?: string): number | null {
 function starterCode(level: GameLevel | null, kind: GameKind) {
   if (level?.starterCode !== undefined) return level.starterCode
   if (kind === 'code-jigsaw' || kind === 'missing-piece') return ''
-  if (level?.mode === 'type') return kind === 'farm' ? '# Make every tile match the target field.\n' : '# Guide Yuta to every gem, then the flag.\n'
+  const comments: Partial<Record<GameKind, string>> = {
+    farm: '# Make every tile match the target field.\n',
+    'pixel-painter': '# Paint the target picture using paint(x, y) inside loops.\n',
+    'snake-coder': '# Keep the snake moving with while True:\n',
+    'treasure-hunter': '# One program for every map: keys, doors, walls and treasure.\n',
+    maze: '# Guide Yuta to every gem, then the flag.\n',
+  }
+  if (level?.mode === 'type') return comments[kind] || '# Guide Yuta to every gem, then the flag.\n'
   return '# Build your solution below, then Run or Step.\n'
+}
+
+function levelStart(level: GameLevel, kind: GameKind) {
+  if (kind === 'treasure-hunter') return level.maps?.[0]?.start || EMPTY_START
+  return level.start || EMPTY_START
+}
+
+function initialTiles(level: GameLevel, kind: GameKind) {
+  if (kind === 'pixel-painter') {
+    const width = level.width || 6
+    const height = level.height || 6
+    return Array.from({ length: height }, () => '.'.repeat(width))
+  }
+  if (kind === 'snake-coder') {
+    const grid = (level.rows || []).map((row) => [...row])
+    const start = level.start || EMPTY_START
+    const length = Math.max(1, Number(level.length) || 1)
+    const dirs = [[0, 1], [1, 0], [0, -1], [-1, 0]]
+    const [dr, dc] = dirs[start.dir] || dirs[0]
+    for (let i = 0; i < length; i++) {
+      const r = start.row - dr * i
+      const c = start.col - dc * i
+      if (grid[r] && grid[r][c] !== undefined) grid[r][c] = i === 0 ? 'S' : 'o'
+    }
+    for (const [r, c] of level.foods || []) {
+      if (grid[r] && grid[r][c] !== undefined && grid[r][c] !== 'S' && grid[r][c] !== 'o') grid[r][c] = 'F'
+    }
+    return grid.map((cells) => cells.join(''))
+  }
+  if (kind === 'treasure-hunter') return level.maps?.[0]?.rows || []
+  return level.rows || []
 }
 
 function readStoredList(key: string): string[] {
@@ -278,6 +354,7 @@ const UNLOCK_TEXT: Record<GameKind, { text: string; to: string; cta: string }> =
   farm: { text: 'Finish 3 Robot Maze levels', to: '/games/robot-maze/1', cta: 'Go to Robot Maze' },
   'pixel-painter': { text: 'Finish Lesson 5', to: '/learn/5', cta: 'Go to Lesson 5' },
   'snake-coder': { text: 'Finish Lesson 6', to: '/learn/6', cta: 'Go to Lesson 6' },
+  'treasure-hunter': { text: 'Finish Lesson 4', to: '/learn/4', cta: 'Go to Lesson 4' },
   'password-forge': { text: 'Finish Lesson 7', to: '/learn/7', cta: 'Go to Lesson 7' },
   'inventory-quest': { text: 'Finish Lesson 8', to: '/learn/8', cta: 'Go to Lesson 8' },
   'code-jigsaw': { text: 'Finish Lesson 1', to: '/learn/1', cta: 'Go to Lesson 1' },
@@ -381,9 +458,14 @@ export function GamePlayPage({ game }: { game: GameKind }) {
 
   const [result, setResult] = useState<PythonResult | null>(null)
   const [outcome, setOutcome] = useState<Outcome>('idle')
-  const [position, setPosition] = useState(level?.start || EMPTY_START)
-  const [visited, setVisited] = useState<string[]>(level?.start ? [`${level.start.row}-${level.start.col}`] : [])
-  const [tiles, setTiles] = useState<string[]>(level?.rows || [])
+  const [position, setPosition] = useState(() => (level ? levelStart(level, game) : EMPTY_START))
+  const [visited, setVisited] = useState<string[]>(() => {
+    const start = level ? levelStart(level, game) : EMPTY_START
+    return level?.start || (game === 'treasure-hunter' && level?.maps?.length) ? [`${start.row}-${start.col}`] : []
+  })
+  const [tiles, setTiles] = useState<string[]>(() => (level ? initialTiles(level, game) : []))
+  const [mapIndex, setMapIndex] = useState(0)
+  const [keys, setKeys] = useState(0)
   const [frames, setFrames] = useState<GameFrame[]>([])
   const [stepIndex, setStepIndex] = useState(0)
   const [activeLine, setActiveLine] = useState<number | null>(null)
@@ -397,17 +479,26 @@ export function GamePlayPage({ game }: { game: GameKind }) {
       from: 'yuta',
       text: game === 'farm'
         ? "Hi! I'm Yuta, an AI Python study buddy. Ask about plant(), water(), harvest() or an error — I won't tell you if your code wins. That's what Run shows!"
-        : isJigsaw
-          ? "Hi! I'm Yuta, an AI Python study buddy. Ask about program order, indentation or loops — I won't tell you if your arrangement wins. That's what Check shows!"
-          : isMissingPiece
-            ? "Hi! I'm Yuta, an AI Python study buddy. Ask about syntax, quotes, operators or loops — I won't tell you the answers. That's what Check shows!"
-            : isBugHunt
-              ? "Hi! I'm Yuta, an AI Python study buddy. Ask about an error, names, indentation or conditions — I won't tell you the fix. That's what the tests show!"
-              : "Hi! I'm Yuta, an AI Python study buddy. Ask about move(), turns or an error — I won't tell you if your code wins. That's what Run shows!",
+        : game === 'pixel-painter'
+          ? "Hi! I'm Yuta, an AI Python study buddy. Ask about paint(x, y), nested loops or an error — I won't tell you if your picture matches. That's what Run shows!"
+          : game === 'snake-coder'
+            ? "Hi! I'm Yuta, an AI Python study buddy. Ask about while True, turns, wall_ahead() or an error — I won't tell you if your snake wins. That's what Run shows!"
+            : game === 'treasure-hunter'
+              ? "Hi! I'm Yuta, an AI Python study buddy. Ask about conditions, loops, keys or doors — I won't tell you if your hunter wins. That's what Run shows!"
+              : isJigsaw
+                ? "Hi! I'm Yuta, an AI Python study buddy. Ask about program order, indentation or loops — I won't tell you if your arrangement wins. That's what Check shows!"
+                : isMissingPiece
+                  ? "Hi! I'm Yuta, an AI Python study buddy. Ask about syntax, quotes, operators or loops — I won't tell you the answers. That's what Check shows!"
+                  : isBugHunt
+                    ? "Hi! I'm Yuta, an AI Python study buddy. Ask about an error, names, indentation or conditions — I won't tell you the fix. That's what the tests show!"
+                    : "Hi! I'm Yuta, an AI Python study buddy. Ask about move(), turns or an error — I won't tell you if your code wins. That's what Run shows!",
     },
   ])
   const [question, setQuestion] = useState('')
   const [reportSent, setReportSent] = useState(false)
+  const [artTitle, setArtTitle] = useState('')
+  const [artStatus, setArtStatus] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle')
+  const [artMessage, setArtMessage] = useState('')
   const stepTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => warmBrowserPython(), [])
@@ -438,15 +529,21 @@ export function GamePlayPage({ game }: { game: GameKind }) {
     setHintGate(null)
     setResult(null)
     setOutcome('idle')
-    setPosition(level.start || EMPTY_START)
-    setVisited(level.start ? [`${level.start.row}-${level.start.col}`] : [])
-    setTiles(level.rows || [])
+    const resetStart = levelStart(level, game)
+    setPosition(resetStart)
+    setVisited(level.start || (game === 'treasure-hunter' && level.maps?.length) ? [`${resetStart.row}-${resetStart.col}`] : [])
+    setTiles(initialTiles(level, game))
+    setMapIndex(0)
+    setKeys(0)
     setFrames([])
     setActiveLine(null)
     setStars(0)
     setAwardedXp(0)
     setErrorBanner('')
     setStepIndex(0)
+    setArtTitle('')
+    setArtStatus('idle')
+    setArtMessage('')
   }, [levelNumber, draftKey, pickedKey, valuesKey, hintsKey, failedKey, level, game, isJigsaw, isMissingPiece])
 
   useEffect(() => {
@@ -504,17 +601,20 @@ export function GamePlayPage({ game }: { game: GameKind }) {
   const finishOutcome = useCallback((res: PythonResult, sourceCode: string, usedHints: number, usedAttempts: number) => {
     const gameResult = res.game
     const finalFrames = gameResult?.frames || []
-    const fallbackStart = level!.start || EMPTY_START
+    const fallbackStart = levelStart(level!, game)
+    const finalFrame = finalFrames.length ? finalFrames[finalFrames.length - 1] : null
     setOutcome(gameResult?.won ? 'won' : 'failed')
     setPosition(
       gameResult?.final
         ? { row: gameResult.final.row, col: gameResult.final.col, dir: gameResult.final.dir }
-        : finalFrames.length
-          ? { row: finalFrames[finalFrames.length - 1].row, col: finalFrames[finalFrames.length - 1].col, dir: finalFrames[finalFrames.length - 1].dir }
+        : finalFrame
+          ? { row: finalFrame.row, col: finalFrame.col, dir: finalFrame.dir }
           : fallbackStart
     )
     setVisited(cellsUpTo(finalFrames, finalFrames.length - 1, fallbackStart))
-    setTiles(gameResult?.final?.tiles || level!.rows || [])
+    setTiles(gameResult?.final?.tiles || initialTiles(level!, game))
+    setMapIndex(Number(gameResult?.final?.mapIndex ?? finalFrame?.mapIndex ?? 0))
+    setKeys(Number(gameResult?.final?.keys ?? finalFrame?.keys ?? 0))
     setActiveLine(null)
     if (!gameResult?.won) {
       setAttempts((n) => n + 1)
@@ -539,7 +639,7 @@ export function GamePlayPage({ game }: { game: GameKind }) {
       setStars(0)
       setAwardedXp(0)
     }
-  }, [level, meta, failedKey, verifyOnServer, isMissingPiece, blankValues])
+  }, [level, game, meta, failedKey, verifyOnServer, isMissingPiece, blankValues])
 
   const pickedTokenMap = useMemo(() => new Map(jigsawTokens.map((token) => [token.id, token.text])), [jigsawTokens])
   const jigsawSource = pickedLines
@@ -572,10 +672,12 @@ export function GamePlayPage({ game }: { game: GameKind }) {
       if (mode === 'run' || !allFrames.length) {
         finishOutcome(res, sourceCode, hintsUsed, plannedAttempts)
       } else {
-        const start = level.start || EMPTY_START
+        const start = levelStart(level, game)
         setPosition(start)
         setVisited(cellsUpTo(allFrames, 0, start))
-        setTiles(allFrames[0].tiles || level.rows || [])
+        setTiles(allFrames[0].tiles || initialTiles(level, game))
+        setMapIndex(Number(allFrames[0].mapIndex ?? 0))
+        setKeys(Number(allFrames[0].keys ?? 0))
         setActiveLine(allFrames[0].line)
       }
     } catch (err) {
@@ -584,7 +686,7 @@ export function GamePlayPage({ game }: { game: GameKind }) {
     } finally {
       setBusy(false)
     }
-  }, [level, busy, meta, sourceCode, blankValues, attempts, hintsUsed, finishOutcome])
+  }, [level, game, busy, meta, sourceCode, blankValues, attempts, hintsUsed, finishOutcome])
 
   // Step animation: highlight the running line and show the game state at that line.
   useEffect(() => {
@@ -596,14 +698,16 @@ export function GamePlayPage({ game }: { game: GameKind }) {
     }
     const frame = allFrames[stepIndex]
     setPosition({ row: frame.row, col: frame.col, dir: frame.dir })
-    setVisited(cellsUpTo(allFrames, stepIndex, level.start || EMPTY_START))
+    setVisited(cellsUpTo(allFrames, stepIndex, levelStart(level, game)))
     if (frame.tiles) setTiles(frame.tiles)
+    if (frame.mapIndex !== undefined) setMapIndex(Number(frame.mapIndex))
+    if (frame.keys !== undefined) setKeys(Number(frame.keys))
     setActiveLine(frame.line)
     stepTimer.current = setTimeout(() => setStepIndex((i) => i + 1), SPEED_MS[speed] || 420)
     return () => {
       if (stepTimer.current) clearTimeout(stepTimer.current)
     }
-  }, [outcome, result, frames, stepIndex, speed, level, sourceCode, hintsUsed, attempts, finishOutcome])
+  }, [outcome, result, frames, stepIndex, speed, level, game, sourceCode, hintsUsed, attempts, finishOutcome])
 
   function handleStepButton() {
     if (outcome === 'stepping') {
@@ -640,10 +744,12 @@ export function GamePlayPage({ game }: { game: GameKind }) {
     setAttempts(0)
     setResult(null)
     setOutcome('idle')
-    const start = level.start || EMPTY_START
+    const start = levelStart(level, game)
     setPosition(start)
-    setVisited(level.start ? [`${start.row}-${start.col}`] : [])
-    setTiles(level.rows || [])
+    setVisited(level.start || (game === 'treasure-hunter' && level.maps?.length) ? [`${start.row}-${start.col}`] : [])
+    setTiles(initialTiles(level, game))
+    setMapIndex(0)
+    setKeys(0)
     setFrames([])
     setStepIndex(0)
     setActiveLine(null)
@@ -683,6 +789,28 @@ export function GamePlayPage({ game }: { game: GameKind }) {
     setQuestion('')
   }
 
+  async function submitArtwork() {
+    if (game !== 'pixel-painter' || !level?.free || outcome !== 'won') return
+    setArtStatus('sending')
+    setArtMessage('')
+    try {
+      const finalTiles = result?.game?.final?.tiles || tiles
+      const response = await fetch('/api/games/pixel-painter/gallery', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ levelNumber, title: artTitle, tiles: finalTiles }),
+      })
+      const data = await response.json()
+      if (!response.ok) throw new Error(data.error || 'Could not submit your artwork.')
+      setArtStatus('sent')
+      setArtMessage('Sent to your teacher for approval. Once approved it will appear in the class gallery.')
+    } catch (err) {
+      setArtStatus('error')
+      setArtMessage(err instanceof Error ? err.message : 'Could not submit your artwork.')
+    }
+  }
+
   async function reportHint(reason: string) {
     await fetch('/api/hints/report', {
       method: 'POST',
@@ -700,14 +828,37 @@ export function GamePlayPage({ game }: { game: GameKind }) {
   const gemCount = game === 'maze' ? countCollected(visited, level?.rows || []) : 0
   const targetMismatches = game === 'farm' && level ? countMismatches(tiles, level.targets || level.rows || []) : 0
   const lastLines = result?.game?.final?.lines ?? 0
+  const levelMapCount = level?.maps?.length || 1
+  const paintedPixels = tiles.reduce((sum, line) => sum + [...line].filter((cell) => cell === '#').length, 0)
+  const pixelTargetTotal = level?.free
+    ? level.minPixels || 0
+    : (level?.target || []).reduce((sum, line) => sum + [...line].filter((cell) => cell === '#').length, 0)
+  const snakeTotalFood = level?.foods?.length || 0
+  const snakeFoodLeft = tiles.reduce((sum, line) => sum + [...line].filter((cell) => cell === 'F').length, 0)
+  const snakeEaten = Math.max(0, snakeTotalFood - snakeFoodLeft)
+  const mapsSolvedNow = outcome === 'stepping'
+    ? mapIndex
+    : result?.game?.final?.mapsSolved ?? (outcome === 'won' ? levelMapCount : 0)
 
   const status = outcome === 'won'
     ? 'Completed!'
     : outcome === 'failed'
-      ? `Stopped at (${position.row}, ${position.col})`
+      ? game === 'pixel-painter'
+        ? 'Not matched yet'
+        : game === 'snake-coder'
+          ? 'Snake stopped'
+          : game === 'treasure-hunter'
+            ? `Map ${Math.min(mapIndex + 1, levelMapCount)} stopped`
+            : `Stopped at (${position.row}, ${position.col})`
       : outcome === 'stepping'
         ? `Step ${Math.min(stepIndex + 1, frames.length)} · ${DIRECTIONS[position.dir]}`
-        : `Step 0 · Facing ${DIRECTIONS[position.dir]}`
+        : game === 'pixel-painter'
+          ? 'Blank canvas'
+          : game === 'snake-coder'
+            ? 'Ready to slither'
+            : game === 'treasure-hunter'
+              ? `Map 1 · Facing ${DIRECTIONS[position.dir]}`
+              : `Step 0 · Facing ${DIRECTIONS[position.dir]}`
 
   if (!level) {
     return <main className="max-w-7xl mx-auto p-gutter-xl"><p className="text-body-lg text-ink">That level does not exist. <Link to="/play" className="text-violet-deep underline">Back to Games Hub</Link></p></main>
@@ -718,13 +869,23 @@ export function GamePlayPage({ game }: { game: GameKind }) {
     ? `Collect all ${totalGems} gem${totalGems === 1 ? '' : 's'} and reach the flag`
     : game === 'farm'
       ? 'Make every tile match the target field'
-      : isJigsaw
-        ? 'Build the exact program from the shuffled lines'
-        : isMissingPiece
-          ? 'Fill every blank with the right piece'
-          : isBugHunt
-            ? 'Fix the bugs so every test passes'
-            : GOAL_TEXT[game]
+      : game === 'pixel-painter'
+        ? level.free
+          ? `Paint at least ${level.minPixels || 8} pixels with a loop to make your own art`
+          : 'Recreate the target picture exactly'
+        : game === 'snake-coder'
+          ? 'Eat every food without hitting a wall or your own tail'
+          : game === 'treasure-hunter'
+            ? levelMapCount > 1
+              ? `Clear all ${levelMapCount} maps with one program`
+              : 'Collect the key, open the door and reach the treasure'
+            : isJigsaw
+              ? 'Build the exact program from the shuffled lines'
+              : isMissingPiece
+                ? 'Fill every blank with the right piece'
+                : isBugHunt
+                  ? 'Fix the bugs so every test passes'
+                  : GOAL_TEXT[game]
   const secondGoal = isJigsaw
     ? `Use only the lines the program needs (≤ ${level.targetLines} lines)`
     : isMissingPiece
@@ -735,13 +896,21 @@ export function GamePlayPage({ game }: { game: GameKind }) {
     : Boolean(result) && lastLines <= level.targetLines
   const statusLine = game === 'maze' || game === 'farm'
     ? `Ready at (${position.row}, ${position.col}) · Facing ${DIRECTIONS[position.dir]}`
-    : isJigsaw
-      ? 'Tap a line to place it — reorder with the arrows.'
-      : isMissingPiece
-        ? 'Fill every blank, then press Check.'
-        : isBugHunt
-          ? 'Read the checks, fix the bugs, then press Run.'
-          : 'Run your code when you are ready.'
+    : game === 'pixel-painter'
+      ? level.free
+        ? `Paint at least ${level.minPixels || 8} pixels inside a loop, then press Run.`
+        : 'Paint every target pixel, then press Run.'
+      : game === 'snake-coder'
+        ? 'Guide the snake to every snack — while True keeps it moving.'
+        : game === 'treasure-hunter'
+          ? `Map ${Math.min(mapIndex + 1, levelMapCount)} of ${levelMapCount} · one program must clear every map.`
+          : isJigsaw
+            ? 'Tap a line to place it — reorder with the arrows.'
+            : isMissingPiece
+              ? 'Fill every blank, then press Check.'
+              : isBugHunt
+                ? 'Read the checks, fix the bugs, then press Run.'
+                : 'Run your code when you are ready.'
   const progressText = isJigsaw
     ? `${pickedLines.length} / ${jigsawTokens.filter((token) => !token.spare).length} lines placed`
     : isMissingPiece
@@ -752,7 +921,13 @@ export function GamePlayPage({ game }: { game: GameKind }) {
           ? `${gemCount} / ${totalGems} Gems`
           : game === 'farm'
             ? `${targetMismatches} tiles to fix`
-            : ''
+            : game === 'pixel-painter'
+              ? `${paintedPixels} / ${pixelTargetTotal} pixels painted`
+              : game === 'snake-coder'
+                ? `${snakeEaten} / ${snakeTotalFood} food eaten`
+                : game === 'treasure-hunter'
+                  ? `${mapsSolvedNow} / ${levelMapCount} maps cleared`
+                  : ''
 
   const commandsNode: ReactNode = (
     <>
@@ -856,6 +1031,35 @@ export function GamePlayPage({ game }: { game: GameKind }) {
               tone={outcome === 'won' ? 'won' : outcome === 'failed' || result?.error ? 'failed' : 'neutral'}
             />
           )}
+          {game === 'pixel-painter' && (
+            <PixelPainterBoard
+              level={level}
+              tiles={tiles}
+              status={status}
+              tone={outcome === 'won' ? 'won' : outcome === 'failed' || result?.error ? 'failed' : 'neutral'}
+            />
+          )}
+          {game === 'snake-coder' && (
+            <SnakeBoard
+              level={level}
+              tiles={tiles}
+              position={position}
+              status={status}
+              tone={outcome === 'won' ? 'won' : outcome === 'failed' || result?.error ? 'failed' : 'neutral'}
+            />
+          )}
+          {game === 'treasure-hunter' && (
+            <TreasureHunterBoard
+              level={level}
+              tiles={tiles}
+              position={position}
+              keys={keys}
+              mapIndex={mapIndex}
+              mapsSolved={mapsSolvedNow}
+              status={status}
+              tone={outcome === 'won' ? 'won' : outcome === 'failed' || result?.error ? 'failed' : 'neutral'}
+            />
+          )}
           {isJigsaw && (
             <CodeJigsawBoard
               tokens={jigsawTokens}
@@ -936,13 +1140,19 @@ export function GamePlayPage({ game }: { game: GameKind }) {
                 placeholder={
                   game === 'farm'
                     ? 'Ask Yuta about loops, water() or an error…'
-                    : isJigsaw
-                      ? 'Ask Yuta about order, indentation or loops…'
-                      : isMissingPiece
-                        ? 'Ask Yuta about quotes, operators or syntax…'
-                        : isBugHunt
-                          ? 'Ask Yuta about names, indentation or conditions…'
-                          : 'Ask Yuta about move(), loops or an error…'
+                    : game === 'pixel-painter'
+                      ? 'Ask Yuta about paint(x, y), nested loops or an error…'
+                      : game === 'snake-coder'
+                        ? 'Ask Yuta about while loops, turns or wall_ahead()…'
+                        : game === 'treasure-hunter'
+                          ? 'Ask Yuta about conditions, keys or doors…'
+                          : isJigsaw
+                            ? 'Ask Yuta about order, indentation or loops…'
+                            : isMissingPiece
+                              ? 'Ask Yuta about quotes, operators or syntax…'
+                              : isBugHunt
+                                ? 'Ask Yuta about names, indentation or conditions…'
+                                : 'Ask Yuta about move(), loops or an error…'
                 }
                 className="flex-1 rounded-lg bg-cream border-2 border-cream-border px-3 py-2 font-body text-body-sm text-ink focus:border-violet focus:outline-none"
               />
@@ -1105,6 +1315,39 @@ export function GamePlayPage({ game }: { game: GameKind }) {
                 ))}
                 <span className="font-label text-label-md ml-2 tabular-nums">{stars} / 3 stars · +{awardedXp} XP</span>
               </div>
+              {game === 'pixel-painter' && level.free && (
+                <div className="rounded-lg bg-light-surface-container-lowest border-2 border-mint p-gutter-md flex flex-col gap-2 text-ink">
+                  <h3 className="font-headline text-headline-sm">Share your art in the class gallery</h3>
+                  {isGuest ? (
+                    <p className="font-body text-body-sm text-ink-muted">
+                      <Link to="/login" className="font-label text-violet-deep underline">Sign in</Link> as a student to submit your masterpiece for teacher approval.
+                    </p>
+                  ) : artStatus === 'sent' ? (
+                    <p role="status" className="font-body text-body-sm text-mint-deep">{artMessage}</p>
+                  ) : (
+                    <div className="flex flex-col sm:flex-row gap-gutter-sm">
+                      <input
+                        aria-label="Artwork title"
+                        value={artTitle}
+                        onChange={(e) => setArtTitle(e.target.value)}
+                        placeholder="Artwork title"
+                        maxLength={60}
+                        className="flex-1 px-4 py-2.5 rounded-md bg-cream border-2 border-cream-border text-ink font-body text-body-md"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => void submitArtwork()}
+                        disabled={artStatus === 'sending'}
+                        className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-md bg-violet text-on-violet border-2 border-violet-deep border-b-4 font-label text-label-md disabled:opacity-60"
+                      >
+                        <Icon name="image" /> {artStatus === 'sending' ? 'Sending…' : 'Submit for approval'}
+                      </button>
+                    </div>
+                  )}
+                  {artStatus === 'error' && <p role="alert" className="font-body text-body-sm text-coral-deep">{artMessage}</p>}
+                  <Link to="/gallery" className="font-label text-label-md text-violet-deep underline self-start">View class gallery</Link>
+                </div>
+              )}
               <div className="flex flex-wrap gap-gutter-sm pt-gutter-sm">
                 {levelNumber < meta.levels.length && (
                   <button

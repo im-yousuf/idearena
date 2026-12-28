@@ -6,6 +6,7 @@ import { MAZE_LEVELS, getMazeLevel, buildMazePayload, evaluateMazeStars } from '
 import { FARM_LEVELS, getFarmLevel, buildFarmPayload, evaluateFarmStars } from '../shared/farm.js'
 import { PIXEL_PAINTER_LEVELS, getPixelPainterLevel, buildPixelPainterPayload, evaluatePixelPainterStars } from '../shared/pixel-painter.js'
 import { SNAKE_CODER_LEVELS, getSnakeCoderLevel, buildSnakeCoderPayload, evaluateSnakeCoderStars } from '../shared/snake-coder.js'
+import { TREASURE_HUNTER_LEVELS, getTreasureHunterLevel, buildTreasureHunterPayload, evaluateTreasureHunterStars } from '../shared/treasure-hunter.js'
 import { PASSWORD_FORGE_LEVELS, getPasswordForgeLevel, buildPasswordForgePayload, evaluatePasswordForgeStars } from '../shared/password-forge.js'
 import { INVENTORY_QUEST_LEVELS, getInventoryQuestLevel, buildInventoryQuestPayload, evaluateInventoryQuestStars } from '../shared/inventory-quest.js'
 import { CODE_JIGSAW_LEVELS, getCodeJigsawLevel, buildCodeJigsawPayload, evaluateCodeJigsawStars } from '../shared/code-jigsaw.js'
@@ -16,6 +17,7 @@ import { buildRequestPayload } from '../shared/runner.js'
 import { registerBattleRoutes } from './battle-routes.js'
 import { registerDashboardRoutes, assignmentLabel } from './dashboard-routes.js'
 import { registerRewardsRoutes } from './rewards-routes.js'
+import { registerGalleryRoutes } from './gallery-routes.js'
 import { gameLevelTitle, lessonWithOverride } from './content.js'
 import { readSettings, syncBadges } from './rewards.js'
 import { runPython } from './python.js'
@@ -694,6 +696,16 @@ registerGameRoutes('snake-coder', {
   failureReason: 'Run your code to guide the snake to the food.',
 })
 
+registerGameRoutes('treasure-hunter', {
+  levels: TREASURE_HUNTER_LEVELS,
+  getLevel: getTreasureHunterLevel,
+  buildPayload: buildTreasureHunterPayload,
+  evaluateStars: evaluateTreasureHunterStars,
+  unlocked: ({ completedLessons }) => completedLessons.has(4),
+  lockedMessage: 'Complete Lesson 4 to unlock Treasure Hunter.',
+  failureReason: 'Run your code so the hunter finds the treasure on every map.',
+})
+
 registerGameRoutes('password-forge', {
   levels: PASSWORD_FORGE_LEVELS,
   getLevel: getPasswordForgeLevel,
@@ -750,6 +762,7 @@ registerGameRoutes('bug-hunt', {
 registerBattleRoutes(app)
 registerRewardsRoutes(app)
 registerDashboardRoutes(app)
+registerGalleryRoutes(app)
 
 // --- Student ---
 
