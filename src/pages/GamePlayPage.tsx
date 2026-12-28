@@ -11,17 +11,25 @@ import { INVENTORY_QUEST_LEVELS, buildInventoryQuestPayload, evaluateInventoryQu
 import { CODE_JIGSAW_LEVELS, buildCodeJigsawPayload, buildJigsawTokens, evaluateCodeJigsawStars, getCodeJigsawLevel } from '../../shared/code-jigsaw.js'
 import { MISSING_PIECE_LEVELS, assembleMissingPiece, buildMissingPiecePayload, evaluateMissingPieceStars, getMissingPieceLevel } from '../../shared/missing-piece.js'
 import { BUG_HUNT_LEVELS, buildBugHuntPayload, evaluateBugHuntStars, getBugHuntLevel } from '../../shared/bug-hunt.js'
+import { GATEKEEPER_LEVELS, buildGatekeeperPayload, evaluateGatekeeperStars, getGatekeeperLevel } from '../../shared/gatekeeper.js'
+import { OUTPUT_ORACLE_LEVELS, buildOutputOraclePayload, evaluateOutputOracleStars, getOutputOracleLevel } from '../../shared/output-oracle.js'
+import { TYPE_SORTER_LEVELS, buildTypeSorterPayload, evaluateTypeSorterStars, getTypeSorterLevel } from '../../shared/type-sorter.js'
+import { VARIABLE_VAULT_LEVELS, buildVariableVaultPayload, evaluateVariableVaultStars, getVariableVaultLevel } from '../../shared/variable-vault.js'
 import { BugHuntBoard } from '../components/BugHuntBoard'
 import { CodeEditor } from '../components/CodeEditor'
 import { CodeJigsawBoard } from '../components/CodeJigsawBoard'
 import { FarmBoard } from '../components/FarmBoard'
 import { FriendlyErrorCard } from '../components/FriendlyErrorCard'
+import { GatekeeperBoard } from '../components/GatekeeperBoard'
 import { Icon } from '../components/Icon'
 import { MazeBoard } from '../components/MazeBoard'
 import { MissingPieceBoard } from '../components/MissingPieceBoard'
+import { OutputOracleBoard } from '../components/OutputOracleBoard'
 import { PixelPainterBoard } from '../components/PixelPainterBoard'
 import { SnakeBoard } from '../components/SnakeBoard'
 import { TreasureHunterBoard } from '../components/TreasureHunterBoard'
+import { TypeSorterBoard } from '../components/TypeSorterBoard'
+import { VariableVaultBoard } from '../components/VariableVaultBoard'
 import { YutaAvatar } from '../components/YutaCard'
 import { useAuth } from '../context/AuthContext'
 import { runInBrowserPython, warmBrowserPython } from '../lib/python'
@@ -39,6 +47,10 @@ export type GameKind =
   | 'code-jigsaw'
   | 'missing-piece'
   | 'bug-hunt'
+  | 'gatekeeper'
+  | 'output-oracle'
+  | 'type-sorter'
+  | 'variable-vault'
 
 const EMPTY_START = { row: 0, col: 0, dir: 0 }
 
@@ -53,6 +65,10 @@ const GOAL_TEXT: Record<GameKind, string> = {
   'code-jigsaw': 'Arrange the shuffled lines into a working program',
   'missing-piece': 'Fill every blank so the program is complete',
   'bug-hunt': 'Find and fix the bugs so every test passes',
+  gatekeeper: 'Write gate() rules that sort every visitor correctly',
+  'output-oracle': 'Predict what each program prints before you run it',
+  'type-sorter': 'Drop every value into its correct type bin',
+  'variable-vault': 'Trace the code and enter the final values to open the safe',
 }
 
 const MODE_LABELS: Record<string, string> = {
@@ -62,6 +78,9 @@ const MODE_LABELS: Record<string, string> = {
   jigsaw: 'Arrange lines',
   fill: 'Fill the blanks',
   fix: 'Fix the buggy code',
+  predict: 'Predict the output',
+  sort: 'Sort the values',
+  trace: 'Trace the variables',
 }
 
 type StarArgs = { success: boolean; lineCount: number; targetLines: number; hintsUsed: number; attempts?: number }
@@ -106,6 +125,20 @@ type GameLevel = {
   foods?: number[][]
   length?: number
   maps?: Array<{ name?: string; rows: string[]; start: { row: number; col: number; dir: number } }>
+  rule?: string
+  visitors?: Array<{
+    name: string
+    age: number
+    ticket: boolean
+    vip: boolean
+    member: boolean
+    guard: boolean
+    expected: boolean
+  }>
+  rounds?: Array<{ snippet: string; outputs?: number }>
+  items?: Array<{ text: string; type: string }>
+  snippet?: string
+  variables?: string[]
 }
 
 type GameFrame = MazeFrame & { tiles?: string[]; keys?: number; mapIndex?: number; eaten?: number }
@@ -287,11 +320,79 @@ const GAME_META = {
     commands: ['print()', 'range()', 'def', 'return'],
     blocks: [],
   },
+  gatekeeper: {
+    apiId: 'gatekeeper',
+    title: 'Gatekeeper',
+    filename: 'gatekeeper.py',
+    levels: GATEKEEPER_LEVELS,
+    getLevel: getGatekeeperLevel,
+    buildPayload: buildGatekeeperPayload,
+    evaluateStars: evaluateGatekeeperStars,
+    failureReason: 'Run your gate rules so every visitor is sorted correctly.',
+    tutorConcept: 'conditions',
+    commands: ['def gate(age, ticket, vip, member, guard):', 'if', 'elif', 'else', 'return True', 'and', 'or'],
+    blocks: [
+      { label: 'return condition', insert: '    return ' },
+      { label: 'if condition:', insert: '    if :\n        ' },
+      { label: 'elif condition:', insert: '    elif :\n        ' },
+      { label: 'else:', insert: '    else:\n        ' },
+    ],
+  },
+  'output-oracle': {
+    apiId: 'output-oracle',
+    title: 'Output Oracle',
+    filename: 'output_oracle.py',
+    levels: OUTPUT_ORACLE_LEVELS,
+    getLevel: getOutputOracleLevel,
+    buildPayload: buildOutputOraclePayload,
+    evaluateStars: evaluateOutputOracleStars,
+    failureReason: 'Predict what each program prints before you check.',
+    tutorConcept: 'reading_code',
+    commands: ['print()', 'if', 'for', 'def'],
+    blocks: [],
+  },
+  'type-sorter': {
+    apiId: 'type-sorter',
+    title: 'Type Sorter',
+    filename: 'type_sorter.py',
+    levels: TYPE_SORTER_LEVELS,
+    getLevel: getTypeSorterLevel,
+    buildPayload: buildTypeSorterPayload,
+    evaluateStars: evaluateTypeSorterStars,
+    failureReason: 'Sort every value into its correct type bin.',
+    tutorConcept: 'input_types',
+    commands: ['int', 'float', 'str', 'bool'],
+    blocks: [],
+  },
+  'variable-vault': {
+    apiId: 'variable-vault',
+    title: 'Variable Vault',
+    filename: 'variable_vault.py',
+    levels: VARIABLE_VAULT_LEVELS,
+    getLevel: getVariableVaultLevel,
+    buildPayload: buildVariableVaultPayload,
+    evaluateStars: evaluateVariableVaultStars,
+    failureReason: 'Trace the snippet and enter every final variable value.',
+    tutorConcept: 'variables',
+    commands: ['=', '+=', 'if', 'for'],
+    blocks: [],
+  },
 } as const
 
 function parseErrorLine(traceback?: string): number | null {
   const m = /submission\.py", line (\d+)/.exec(traceback || '')
   return m ? Number(m[1]) : null
+}
+
+function answerCount(level: GameLevel | null, kind: GameKind) {
+  if (!level) return 0
+  if (kind === 'missing-piece') return level.blanks?.length || 0
+  if (kind === 'output-oracle') {
+    return (level.rounds || []).reduce((sum, item) => sum + Math.max(1, Number(item.outputs) || 1), 0)
+  }
+  if (kind === 'type-sorter') return level.items?.length || 0
+  if (kind === 'variable-vault') return level.variables?.length || 0
+  return 0
 }
 
 function starterCode(level: GameLevel | null, kind: GameKind) {
@@ -360,14 +461,18 @@ const UNLOCK_TEXT: Record<GameKind, { text: string; to: string; cta: string }> =
   'code-jigsaw': { text: 'Finish Lesson 1', to: '/learn/1', cta: 'Go to Lesson 1' },
   'missing-piece': { text: 'Finish Lesson 1', to: '/learn/1', cta: 'Go to Lesson 1' },
   'bug-hunt': { text: 'Finish Lesson 1', to: '/learn/1', cta: 'Go to Lesson 1' },
+  gatekeeper: { text: 'Finish Lesson 4', to: '/learn/4', cta: 'Go to Lesson 4' },
+  'output-oracle': { text: 'Finish Lesson 2', to: '/learn/2', cta: 'Go to Lesson 2' },
+  'type-sorter': { text: 'Finish Lesson 3', to: '/learn/3', cta: 'Go to Lesson 3' },
+  'variable-vault': { text: 'Finish Lesson 2', to: '/learn/2', cta: 'Go to Lesson 2' },
 }
 
 /** Split a solution into top-level code blocks and scramble their order for arranging practice. */
-function arrangeBlocks(solution: string) {
+function arrangeBlocks(solution: string, keepLinesSeparate = false) {
   const blocks: string[] = []
   for (const line of solution.split('\n')) {
     if (!line.trim()) continue
-    if (!line.startsWith(' ') && !line.startsWith('\t')) {
+    if (keepLinesSeparate || (!line.startsWith(' ') && !line.startsWith('\t'))) {
       blocks.push(line)
     } else if (blocks.length) {
       blocks[blocks.length - 1] += '\n' + line
@@ -428,7 +533,12 @@ export function GamePlayPage({ game }: { game: GameKind }) {
   const isJigsaw = game === 'code-jigsaw'
   const isMissingPiece = game === 'missing-piece'
   const isBugHunt = game === 'bug-hunt'
-  const usesEditor = !isJigsaw && !isMissingPiece
+  const isGatekeeper = game === 'gatekeeper'
+  const isOracle = game === 'output-oracle'
+  const isSorter = game === 'type-sorter'
+  const isVault = game === 'variable-vault'
+  const isAnswerGame = isMissingPiece || isOracle || isSorter || isVault
+  const usesEditor = !isJigsaw && !isAnswerGame
 
   const jigsawTokens = useMemo(
     () => (isJigsaw && level ? buildJigsawTokens(level) : []),
@@ -442,9 +552,9 @@ export function GamePlayPage({ game }: { game: GameKind }) {
     return readStoredList(pickedKey).filter((id) => tokens.some((token) => token.id === id))
   })
   const [blankValues, setBlankValues] = useState<string[]>(() => {
-    if (!isMissingPiece || !level) return []
+    if (!isAnswerGame || !level) return []
     const saved = readStoredList(valuesKey)
-    return Array.from({ length: level.blanks?.length || 0 }, (_, index) => saved[index] || '')
+    return Array.from({ length: answerCount(level, game) }, (_, index) => saved[index] || '')
   })
   const [attempts, setAttempts] = useState(0)
   const [hintsUsed, setHintsUsed] = useState(() => Number(localStorage.getItem(hintsKey) || 0))
@@ -487,11 +597,19 @@ export function GamePlayPage({ game }: { game: GameKind }) {
               ? "Hi! I'm Yuta, an AI Python study buddy. Ask about conditions, loops, keys or doors — I won't tell you if your hunter wins. That's what Run shows!"
               : isJigsaw
                 ? "Hi! I'm Yuta, an AI Python study buddy. Ask about program order, indentation or loops — I won't tell you if your arrangement wins. That's what Check shows!"
-                : isMissingPiece
-                  ? "Hi! I'm Yuta, an AI Python study buddy. Ask about syntax, quotes, operators or loops — I won't tell you the answers. That's what Check shows!"
-                  : isBugHunt
-                    ? "Hi! I'm Yuta, an AI Python study buddy. Ask about an error, names, indentation or conditions — I won't tell you the fix. That's what the tests show!"
-                    : "Hi! I'm Yuta, an AI Python study buddy. Ask about move(), turns or an error — I won't tell you if your code wins. That's what Run shows!",
+                : isGatekeeper
+                  ? "Hi! I'm Yuta, an AI Python study buddy. Ask about if, elif, else, and, or or gate() — I won't tell you if every visitor passes. That's what Run shows!"
+                  : isOracle
+                    ? "Hi! I'm Yuta, an AI Python study buddy. Ask about print(), variables, conditions, loops or functions — I won't tell you the output. That's what Check shows!"
+                    : isSorter
+                      ? "Hi! I'm Yuta, an AI Python study buddy. Ask about int, float, str, bool or conversions — I won't tell you which bin a value belongs in. That's what Check shows!"
+                      : isVault
+                        ? "Hi! I'm Yuta, an AI Python study buddy. Ask about variables, assignment, loops or operators — I won't tell you the final values. That's what Check shows!"
+                        : isMissingPiece
+                          ? "Hi! I'm Yuta, an AI Python study buddy. Ask about syntax, quotes, operators or loops — I won't tell you the answers. That's what Check shows!"
+                          : isBugHunt
+                            ? "Hi! I'm Yuta, an AI Python study buddy. Ask about an error, names, indentation or conditions — I won't tell you the fix. That's what the tests show!"
+                            : "Hi! I'm Yuta, an AI Python study buddy. Ask about move(), turns or an error — I won't tell you if your code wins. That's what Run shows!",
     },
   ])
   const [question, setQuestion] = useState('')
@@ -511,9 +629,9 @@ export function GamePlayPage({ game }: { game: GameKind }) {
       setPickedLines(saved)
       setBlankValues([])
       setCode('')
-    } else if (isMissingPiece) {
+    } else if (isAnswerGame) {
       const saved = readStoredList(valuesKey)
-      setBlankValues(Array.from({ length: level.blanks?.length || 0 }, (_, index) => saved[index] || ''))
+      setBlankValues(Array.from({ length: answerCount(level, game) }, (_, index) => saved[index] || ''))
       setPickedLines([])
       setCode('')
     } else {
@@ -544,12 +662,12 @@ export function GamePlayPage({ game }: { game: GameKind }) {
     setArtTitle('')
     setArtStatus('idle')
     setArtMessage('')
-  }, [levelNumber, draftKey, pickedKey, valuesKey, hintsKey, failedKey, level, game, isJigsaw, isMissingPiece])
+  }, [levelNumber, draftKey, pickedKey, valuesKey, hintsKey, failedKey, level, game, isJigsaw, isAnswerGame])
 
   useEffect(() => {
-    if (isJigsaw || isMissingPiece) return
+    if (isJigsaw || isAnswerGame) return
     localStorage.setItem(draftKey, code)
-  }, [code, draftKey, isJigsaw, isMissingPiece])
+  }, [code, draftKey, isJigsaw, isAnswerGame])
 
   useEffect(() => {
     void fetch(`/api/games/${meta.apiId}`, { credentials: 'include' })
@@ -634,12 +752,12 @@ export function GamePlayPage({ game }: { game: GameKind }) {
         attempts: usedAttempts,
       }
       setStars(meta.evaluateStars(starArgs))
-      void verifyOnServer(sourceCode, usedHints, usedAttempts, res, isMissingPiece ? blankValues : undefined)
+      void verifyOnServer(sourceCode, usedHints, usedAttempts, res, isAnswerGame ? blankValues : undefined)
     } else {
       setStars(0)
       setAwardedXp(0)
     }
-  }, [level, game, meta, failedKey, verifyOnServer, isMissingPiece, blankValues])
+  }, [level, game, meta, failedKey, verifyOnServer, isAnswerGame, blankValues])
 
   const pickedTokenMap = useMemo(() => new Map(jigsawTokens.map((token) => [token.id, token.text])), [jigsawTokens])
   const jigsawSource = pickedLines
@@ -724,7 +842,7 @@ export function GamePlayPage({ game }: { game: GameKind }) {
   }
 
   function handleValuesChange(next: string[]) {
-    const padded = Array.from({ length: level?.blanks?.length || 0 }, (_, index) => next[index] || '')
+    const padded = Array.from({ length: answerCount(level, game) }, (_, index) => next[index] || '')
     setBlankValues(padded)
     localStorage.setItem(valuesKey, JSON.stringify(padded))
   }
@@ -736,8 +854,8 @@ export function GamePlayPage({ game }: { game: GameKind }) {
       setPickedLines([])
       localStorage.removeItem(pickedKey)
     }
-    if (isMissingPiece) {
-      setBlankValues(Array.from({ length: level.blanks?.length || 0 }, () => ''))
+    if (isAnswerGame) {
+      setBlankValues(Array.from({ length: answerCount(level, game) }, () => ''))
       localStorage.removeItem(valuesKey)
     }
     setCode(starterCode(level, game))
@@ -820,7 +938,7 @@ export function GamePlayPage({ game }: { game: GameKind }) {
     setReportSent(true)
   }
 
-  const blocks = useMemo(() => (level ? arrangeBlocks(level.solution) : []), [level])
+  const blocks = useMemo(() => (level ? arrangeBlocks(level.solution, isGatekeeper) : []), [level, isGatekeeper])
   const errorLine = result?.error ? parseErrorLine(result.error.traceback) : null
   const isGuest = guest || apiGuest
   const lockedByLesson = !isGuest && !lessonReady
@@ -849,7 +967,15 @@ export function GamePlayPage({ game }: { game: GameKind }) {
           ? 'Snake stopped'
           : game === 'treasure-hunter'
             ? `Map ${Math.min(mapIndex + 1, levelMapCount)} stopped`
-            : `Stopped at (${position.row}, ${position.col})`
+            : isGatekeeper
+              ? 'Some visitors stopped'
+              : isOracle
+                ? 'Outputs do not match yet'
+                : isSorter
+                  ? 'Some values in the wrong bin'
+                  : isVault
+                    ? 'Safe still locked'
+                    : `Stopped at (${position.row}, ${position.col})`
       : outcome === 'stepping'
         ? `Step ${Math.min(stepIndex + 1, frames.length)} · ${DIRECTIONS[position.dir]}`
         : game === 'pixel-painter'
@@ -858,7 +984,15 @@ export function GamePlayPage({ game }: { game: GameKind }) {
             ? 'Ready to slither'
             : game === 'treasure-hunter'
               ? `Map 1 · Facing ${DIRECTIONS[position.dir]}`
-              : `Step 0 · Facing ${DIRECTIONS[position.dir]}`
+              : isGatekeeper
+                ? `${level?.visitors?.length || 0} visitors waiting`
+                : isOracle
+                  ? 'Crystal ball waiting'
+                  : isSorter
+                    ? 'Conveyor ready'
+                    : isVault
+                      ? 'Safe locked'
+                      : `Step 0 · Facing ${DIRECTIONS[position.dir]}`
 
   if (!level) {
     return <main className="max-w-7xl mx-auto p-gutter-xl"><p className="text-body-lg text-ink">That level does not exist. <Link to="/play" className="text-violet-deep underline">Back to Games Hub</Link></p></main>
@@ -883,17 +1017,27 @@ export function GamePlayPage({ game }: { game: GameKind }) {
               ? 'Build the exact program from the shuffled lines'
               : isMissingPiece
                 ? 'Fill every blank with the right piece'
-                : isBugHunt
-                  ? 'Fix the bugs so every test passes'
-                  : GOAL_TEXT[game]
+                : isGatekeeper
+                  ? 'Sort every visitor correctly'
+                  : isOracle
+                    ? 'Predict every output correctly'
+                    : isSorter
+                      ? 'Sort every value into the right bin'
+                      : isVault
+                        ? 'Enter every final variable value correctly'
+                        : isBugHunt
+                          ? 'Fix the bugs so every test passes'
+                          : GOAL_TEXT[game]
   const secondGoal = isJigsaw
     ? `Use only the lines the program needs (≤ ${level.targetLines} lines)`
-    : isMissingPiece
-      ? 'Get every blank correct on the first check'
-      : `Solve in ≤ ${level.targetLines} lines`
-  const secondGoalDone = isMissingPiece
+    : isOracle
+      ? 'Get every round right on the first check'
+      : isAnswerGame
+        ? 'Get every answer right on the first check'
+        : `Solve in ≤ ${level.targetLines} lines`
+  const secondGoalDone = isAnswerGame
     ? outcome === 'won' && attempts === 0
-    : Boolean(result) && lastLines <= level.targetLines
+    : outcome === 'won' && lastLines <= level.targetLines
   const statusLine = game === 'maze' || game === 'farm'
     ? `Ready at (${position.row}, ${position.col}) · Facing ${DIRECTIONS[position.dir]}`
     : game === 'pixel-painter'
@@ -908,16 +1052,32 @@ export function GamePlayPage({ game }: { game: GameKind }) {
             ? 'Tap a line to place it — reorder with the arrows.'
             : isMissingPiece
               ? 'Fill every blank, then press Check.'
-              : isBugHunt
-                ? 'Read the checks, fix the bugs, then press Run.'
-                : 'Run your code when you are ready.'
+              : isGatekeeper
+                ? 'Write the gate() rule, then press Run.'
+                : isOracle
+                  ? 'Read each snippet, type what Python prints, then press Check.'
+                  : isSorter
+                    ? 'Sort every value into a bin, then press Check.'
+                    : isVault
+                      ? 'Trace the values, enter the final values, then press Check.'
+                      : isBugHunt
+                        ? 'Read the checks, fix the bugs, then press Run.'
+                        : 'Run your code when you are ready.'
   const progressText = isJigsaw
     ? `${pickedLines.length} / ${jigsawTokens.filter((token) => !token.spare).length} lines placed`
     : isMissingPiece
       ? `${blankValues.filter((value) => value.trim()).length} / ${level.blanks?.length || 0} blanks filled`
-      : isBugHunt
-        ? `${(result?.results || []).filter((r) => r.passed).length} / ${level.tests?.length || 0} checks passing`
-        : game === 'maze'
+      : isGatekeeper
+        ? `${(result?.results || []).filter((r) => r.passed).length} / ${level.visitors?.length || 0} visitors sorted`
+        : isOracle
+          ? `${(result?.results || []).filter((r) => r.passed).length} / ${level.rounds?.length || 0} rounds right`
+          : isSorter
+            ? `${(result?.results || []).filter((r) => r.passed).length} / ${level.items?.length || 0} values sorted`
+            : isVault
+              ? `${(result?.results || []).filter((r) => r.passed).length} / ${level.variables?.length || 0} dials open`
+              : isBugHunt
+                ? `${(result?.results || []).filter((r) => r.passed).length} / ${level.tests?.length || 0} checks passing`
+                : game === 'maze'
           ? `${gemCount} / ${totalGems} Gems`
           : game === 'farm'
             ? `${targetMismatches} tiles to fix`
@@ -994,9 +1154,9 @@ export function GamePlayPage({ game }: { game: GameKind }) {
 
       {isGuest && (
         <div className="rounded-xl bg-violet-soft border-2 border-violet p-gutter-md flex items-center gap-gutter-sm text-body-md text-on-violet-soft">
-          <Icon name="info" className="text-title-md" />
+          <Icon name="info" className="text-title-md shrink-0" />
           <span>Guest preview — feedback only; stars and XP only count when you sign in.</span>
-          <Link to="/login" className="font-label text-label-md text-violet-deep underline ml-auto">Sign in</Link>
+          <Link to="/login" className="font-label text-label-md text-violet-deep underline ml-auto whitespace-nowrap shrink-0">Sign in</Link>
         </div>
       )}
       {lockedByLesson && (
@@ -1083,6 +1243,41 @@ export function GamePlayPage({ game }: { game: GameKind }) {
               outcome={outcome}
             />
           )}
+          {isGatekeeper && (
+            <GatekeeperBoard
+              level={level}
+              results={result?.results || []}
+              outcome={outcome}
+              status={status}
+            />
+          )}
+          {isOracle && (
+            <OutputOracleBoard
+              level={level}
+              values={blankValues}
+              onChange={handleValuesChange}
+              results={result?.results || []}
+              outcome={outcome}
+            />
+          )}
+          {isSorter && (
+            <TypeSorterBoard
+              level={level}
+              values={blankValues}
+              onChange={handleValuesChange}
+              results={result?.results || []}
+              outcome={outcome}
+            />
+          )}
+          {isVault && (
+            <VariableVaultBoard
+              level={level}
+              values={blankValues}
+              onChange={handleValuesChange}
+              results={result?.results || []}
+              outcome={outcome}
+            />
+          )}
 
           <div className="rounded-xl bg-light-surface-container-lowest border-2 border-cream-border border-b-4 p-gutter-lg flex flex-col gap-gutter-sm">
             <h2 className="font-headline text-headline-sm text-ink">Star Goals</h2>
@@ -1150,9 +1345,17 @@ export function GamePlayPage({ game }: { game: GameKind }) {
                             ? 'Ask Yuta about order, indentation or loops…'
                             : isMissingPiece
                               ? 'Ask Yuta about quotes, operators or syntax…'
-                              : isBugHunt
-                                ? 'Ask Yuta about names, indentation or conditions…'
-                                : 'Ask Yuta about move(), loops or an error…'
+                              : isGatekeeper
+                                ? 'Ask Yuta about if, elif, and, or or gate()…'
+                                : isOracle
+                                  ? 'Ask Yuta about print(), loops or variables…'
+                                  : isSorter
+                                    ? 'Ask Yuta about int, float, str, bool or int()…'
+                                    : isVault
+                                      ? 'Ask Yuta about variables, loops or operators…'
+                                      : isBugHunt
+                                        ? 'Ask Yuta about names, indentation or conditions…'
+                                        : 'Ask Yuta about move(), loops or an error…'
                 }
                 className="flex-1 rounded-lg bg-cream border-2 border-cream-border px-3 py-2 font-body text-body-sm text-ink focus:border-violet focus:outline-none"
               />
@@ -1183,7 +1386,7 @@ export function GamePlayPage({ game }: { game: GameKind }) {
               shortcutHint="Ctrl+Enter Run · Ctrl+Shift+Enter Step"
               commands={commandsNode}
             />
-          ) : (
+          ) : isJigsaw || isMissingPiece ? (
             <div className="rounded-xl bg-light-surface-container-lowest border-2 border-cream-border border-b-4 p-gutter-lg flex flex-col gap-gutter-sm">
               <div className="flex items-center justify-between gap-gutter-sm">
                 <h2 className="font-headline text-headline-sm text-ink">Your program</h2>
@@ -1199,9 +1402,9 @@ export function GamePlayPage({ game }: { game: GameKind }) {
                   : 'Each blank you fill updates this preview of the complete program.'}
               </p>
             </div>
-          )}
+          ) : null}
 
-          {level.mode === 'blocks' && (
+          {level.mode === 'blocks' && meta.blocks.length > 0 && (
             <div className="rounded-xl bg-light-surface-container-lowest border-2 border-cream-border border-b-4 p-gutter-md flex flex-col gap-gutter-sm">
               <span className="font-label text-label-sm text-ink-muted uppercase tracking-wider">Command blocks · click to add</span>
               <div className="flex flex-wrap gap-gutter-sm">
@@ -1380,7 +1583,7 @@ export function GamePlayPage({ game }: { game: GameKind }) {
               </p>
               <p className="font-body text-body-sm text-ink-muted">
                 Tip: {level.hints[0]}{' '}
-                {isJigsaw || isMissingPiece
+                {isJigsaw || isAnswerGame
                   ? 'Unlimited retries — press Check again after changing your answer.'
                   : 'Unlimited retries — press Run or Step after editing your code.'}
               </p>

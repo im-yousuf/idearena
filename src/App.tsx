@@ -81,6 +81,14 @@ export function App() {
             <Route path="/games/missing-piece/:levelNumber" element={<GamePlayPage game="missing-piece" />} />
             <Route path="/games/bug-hunt" element={<GamePlayPage game="bug-hunt" />} />
             <Route path="/games/bug-hunt/:levelNumber" element={<GamePlayPage game="bug-hunt" />} />
+            <Route path="/games/gatekeeper" element={<GamePlayPage game="gatekeeper" />} />
+            <Route path="/games/gatekeeper/:levelNumber" element={<GamePlayPage game="gatekeeper" />} />
+            <Route path="/games/output-oracle" element={<GamePlayPage game="output-oracle" />} />
+            <Route path="/games/output-oracle/:levelNumber" element={<GamePlayPage game="output-oracle" />} />
+            <Route path="/games/type-sorter" element={<GamePlayPage game="type-sorter" />} />
+            <Route path="/games/type-sorter/:levelNumber" element={<GamePlayPage game="type-sorter" />} />
+            <Route path="/games/variable-vault" element={<GamePlayPage game="variable-vault" />} />
+            <Route path="/games/variable-vault/:levelNumber" element={<GamePlayPage game="variable-vault" />} />
             <Route path="/battle/join" element={<BattleJoinPage />} />
             <Route path="/battle/play" element={<BattlePlayPage />} />
             <Route path="/profile" element={<Protected><ProfilePage /></Protected>} />

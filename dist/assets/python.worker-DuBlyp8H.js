@@ -1,4 +1,4 @@
-(function(){"use strict";const o=String.raw`
+(function(){"use strict";const i=String.raw`
 import builtins
 import contextlib
 import io
@@ -901,6 +901,259 @@ def _run_treasure(code, config):
     return result
 
 
+def _count_code_lines(code):
+    return len([ln for ln in code.splitlines() if ln.strip() and not ln.strip().startswith("#")])
+
+
+def _run_gatekeeper(code, config):
+    """Gatekeeper (PRD §9.3): call the student's gate() rule on every visitor."""
+    visitors = config.get("visitors") or []
+    result = {"stdout": "", "error": None, "results": []}
+    ns = {"__name__": "__main__"}
+    buf = io.StringIO()
+    try:
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+            exec(compile(code, "submission.py", "exec"), ns)
+    except Exception as exc:
+        error_type = type(exc).__name__
+        message = _friendly(error_type, str(exc))
+        message["traceback"] = traceback.format_exc(limit=4)
+        result["error"] = message
+        result["game"] = {
+            "won": False,
+            "reason": message["message"],
+            "frames": [],
+            "final": {"row": 0, "col": 0, "dir": 0, "steps": 0, "lines": _count_code_lines(code)},
+        }
+        return result
+
+    fn = ns.get("gate")
+    if not callable(fn):
+        reason = "Define a function called gate(age, ticket, vip, member, guard)."
+        result["results"] = [{"name": "gate() function", "passed": False, "message": reason}]
+        result["game"] = {
+            "won": False,
+            "reason": reason,
+            "frames": [],
+            "final": {"row": 0, "col": 0, "dir": 0, "steps": 0, "lines": _count_code_lines(code)},
+        }
+        return result
+
+    passed_count = 0
+    first_fail = ""
+    for idx, visitor in enumerate(visitors):
+        name = str(visitor.get("name") or ("Visitor " + str(idx + 1)))
+        expected = bool(visitor.get("expected"))
+        verdict = "allowed" if expected else "stopped"
+        kwargs = {
+            "age": visitor.get("age", 0),
+            "ticket": bool(visitor.get("ticket")),
+            "vip": bool(visitor.get("vip")),
+            "member": bool(visitor.get("member")),
+            "guard": bool(visitor.get("guard")),
+        }
+        try:
+            got = bool(fn(**kwargs))
+        except Exception as exc:
+            error_type = type(exc).__name__
+            message = "gate() raised " + error_type + " for " + name + ": " + str(exc)
+            result["results"].append({"name": name, "passed": False, "message": message})
+            if not first_fail:
+                first_fail = message
+            continue
+        ok = got == expected
+        if ok:
+            passed_count += 1
+            result["results"].append({"name": name, "passed": True, "message": ""})
+        else:
+            message = name + " should be " + verdict + "."
+            result["results"].append({"name": name, "passed": False, "message": message})
+            if not first_fail:
+                first_fail = message
+
+    won = bool(visitors) and passed_count == len(visitors)
+    reason = "" if won else (first_fail or "The gate did not sort every visitor yet.")
+    result["game"] = {
+        "won": won,
+        "reason": reason,
+        "frames": [],
+        "final": {
+            "row": 0,
+            "col": 0,
+            "dir": 0,
+            "steps": len(visitors),
+            "lines": _count_code_lines(code),
+            "passed": passed_count,
+            "total": len(visitors),
+        },
+    }
+    return result
+
+
+def _run_oracle(config):
+    """Output Oracle (PRD §9.4): run each snippet and compare with the predicted output."""
+    rounds = config.get("rounds") or []
+    values = [str(v) for v in (config.get("values") or [])]
+    result = {"stdout": "", "error": None, "results": []}
+    cursor = 0
+    streak = 0
+    best_streak = 0
+    all_ok = bool(rounds)
+    first_fail = ""
+    for idx, item in enumerate(rounds):
+        snippet = str(item.get("snippet") or "")
+        count = int(item.get("outputs") or 1)
+        submitted = []
+        for _ in range(count):
+            submitted.append(values[cursor].strip() if cursor < len(values) else "")
+            cursor += 1
+        try:
+            out, ns = _run_user(snippet, "")
+            raw_lines = out.splitlines()
+            while raw_lines and raw_lines[-1].strip() == "":
+                raw_lines.pop()
+            actual = [ln.strip() for ln in raw_lines]
+        except Exception as exc:
+            error_type = type(exc).__name__
+            message = _friendly(error_type, str(exc))
+            message["traceback"] = traceback.format_exc(limit=4)
+            result["error"] = message
+            all_ok = False
+            streak = 0
+            round_message = "Round " + str(idx + 1) + " could not run."
+            result["results"].append({"name": "Round " + str(idx + 1), "passed": False, "message": round_message})
+            if not first_fail:
+                first_fail = round_message
+            continue
+        ok = len(actual) == count and all(submitted[j] == actual[j] for j in range(count))
+        if ok:
+            streak += 1
+            if streak > best_streak:
+                best_streak = streak
+            result["results"].append({"name": "Round " + str(idx + 1), "passed": True, "message": ""})
+        else:
+            all_ok = False
+            streak = 0
+            round_message = "Round " + str(idx + 1) + " does not match what Python prints yet."
+            result["results"].append({"name": "Round " + str(idx + 1), "passed": False, "message": round_message})
+            if not first_fail:
+                first_fail = round_message
+
+    won = all_ok
+    reason = "" if won else (first_fail or "Predict every output, then check again.")
+    result["game"] = {
+        "won": won,
+        "reason": reason,
+        "frames": [],
+        "final": {
+            "row": 0,
+            "col": 0,
+            "dir": 0,
+            "steps": len(rounds),
+            "lines": best_streak,
+            "streak": best_streak,
+            "rounds": len(rounds),
+        },
+    }
+    return result
+
+
+def _run_typer(config):
+    """Type Sorter (PRD §9.14): compare each value's chosen bin with its type."""
+    items = config.get("items") or []
+    values = [str(v).strip().lower() for v in (config.get("values") or [])]
+    result = {"stdout": "", "error": None, "results": []}
+    wrong = 0
+    for idx, item in enumerate(items):
+        text = str(item.get("text") or "")
+        expected = str(item.get("type") or "").lower()
+        given = values[idx] if idx < len(values) else ""
+        ok = given == expected
+        if ok:
+            result["results"].append({"name": text, "passed": True, "message": ""})
+        else:
+            wrong += 1
+            result["results"].append({"name": text, "passed": False, "message": "Try another bin for " + text + "."})
+    won = bool(items) and wrong == 0
+    reason = ""
+    if not won:
+        reason = str(wrong) + " value" + ("s" if wrong != 1 else "") + " in the wrong bin. Check quotes, decimal points and conversions."
+    result["game"] = {
+        "won": won,
+        "reason": reason,
+        "frames": [],
+        "final": {
+            "row": 0,
+            "col": 0,
+            "dir": 0,
+            "steps": len(items),
+            "lines": len(items) - wrong,
+            "sorted": len(items) - wrong,
+            "total": len(items),
+        },
+    }
+    return result
+
+
+def _same_vault_value(submitted, actual):
+    s = str(submitted).strip()
+    if s == "":
+        return False
+    if len(s) >= 2 and s[0] == s[-1] and s[0] in ("'", '"'):
+        unquoted = s[1:-1]
+    else:
+        unquoted = s
+    if isinstance(actual, bool):
+        return s.lower() == ("true" if actual else "false")
+    if isinstance(actual, (int, float)):
+        try:
+            return float(s) == float(actual)
+        except (TypeError, ValueError):
+            return False
+    if isinstance(actual, str):
+        return s == actual or unquoted == actual
+    return s == str(actual)
+
+
+def _run_vault(config):
+    """Variable Vault (PRD §9.15): run the snippet and check the final variable values."""
+    snippet = str(config.get("snippet") or "")
+    targets = [str(t) for t in (config.get("variables") or [])]
+    values = config.get("values") or []
+    result = {"stdout": "", "error": None, "results": []}
+    try:
+        out, ns = _run_user(snippet, "")
+    except Exception as exc:
+        error_type = type(exc).__name__
+        message = _friendly(error_type, str(exc))
+        message["traceback"] = traceback.format_exc(limit=4)
+        result["error"] = message
+        result["game"] = {"won": False, "reason": message["message"], "frames": [], "final": {"row": 0, "col": 0, "dir": 0, "steps": 0, "lines": 0}}
+        return result
+
+    wrong = 0
+    for idx, name in enumerate(targets):
+        actual = ns.get(name)
+        given = values[idx] if idx < len(values) else ""
+        ok = (name in ns) and _same_vault_value(given, actual)
+        if ok:
+            result["results"].append({"name": name, "passed": True, "message": ""})
+        else:
+            wrong += 1
+            result["results"].append({"name": name, "passed": False, "message": "The final value of " + name + " is not in the safe yet."})
+    won = bool(targets) and wrong == 0
+    reason = ""
+    if not won:
+        reason = str(wrong) + " dial" + ("s" if wrong != 1 else "") + " still need the right final value."
+    result["game"] = {
+        "won": won,
+        "reason": reason,
+        "frames": [],
+        "final": {"row": 0, "col": 0, "dir": 0, "steps": len(targets), "lines": len(targets)},
+    }
+    return result
+
+
 def idearena_execute(request_json):
     req = json.loads(request_json)
     code = req.get("code", "")
@@ -923,6 +1176,14 @@ def idearena_execute(request_json):
         return json.dumps(_run_snake(code, req.get("gameConfig") or {}))
     if game_id == "treasure-hunter":
         return json.dumps(_run_treasure(code, req.get("gameConfig") or {}))
+    if game_id == "gatekeeper":
+        return json.dumps(_run_gatekeeper(code, req.get("gameConfig") or {}))
+    if game_id == "output-oracle":
+        return json.dumps(_run_oracle(req.get("gameConfig") or {}))
+    if game_id == "type-sorter":
+        return json.dumps(_run_typer(req.get("gameConfig") or {}))
+    if game_id == "variable-vault":
+        return json.dumps(_run_vault(req.get("gameConfig") or {}))
 
     if not tests:
         tests = [{"name": "Run", "code": "pass"}]
@@ -967,4 +1228,4 @@ def idearena_execute(request_json):
         }
 
     return json.dumps(result)
-`;let s=null,a=null;async function i(){return s||(a||(a=(async()=>{const t=new URL("/pyodide/",self.location.origin).href,e=await(await new Function("u","return import(u)")(t+"pyodide.mjs")).loadPyodide({indexURL:t});return e.runPython(o),s=e,e})()),a)}self.onmessage=async t=>{if(t.data.type==="init"){try{await i(),self.postMessage({type:"ready"})}catch(e){self.postMessage({type:"init-error",error:String(e)})}return}const{id:r,payload:n}=t.data;if(!(r===void 0||n===void 0))try{const e=await i(),l=JSON.parse(e.globals.get("idearena_execute")(n));self.postMessage({id:r,result:l})}catch(e){self.postMessage({id:r,error:String(e)})}}})();
+`;let s=null,a=null;async function o(){return s||(a||(a=(async()=>{const t=new URL("/pyodide/",self.location.origin).href,e=await(await new Function("u","return import(u)")(t+"pyodide.mjs")).loadPyodide({indexURL:t});return e.runPython(i),s=e,e})()),a)}self.onmessage=async t=>{if(t.data.type==="init"){try{await o(),self.postMessage({type:"ready"})}catch(e){self.postMessage({type:"init-error",error:String(e)})}return}const{id:r,payload:n}=t.data;if(!(r===void 0||n===void 0))try{const e=await o(),l=JSON.parse(e.globals.get("idearena_execute")(n));self.postMessage({id:r,result:l})}catch(e){self.postMessage({id:r,error:String(e)})}}})();

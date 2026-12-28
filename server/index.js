@@ -12,6 +12,10 @@ import { INVENTORY_QUEST_LEVELS, getInventoryQuestLevel, buildInventoryQuestPayl
 import { CODE_JIGSAW_LEVELS, getCodeJigsawLevel, buildCodeJigsawPayload, evaluateCodeJigsawStars } from '../shared/code-jigsaw.js'
 import { MISSING_PIECE_LEVELS, getMissingPieceLevel, buildMissingPiecePayload, evaluateMissingPieceStars } from '../shared/missing-piece.js'
 import { BUG_HUNT_LEVELS, getBugHuntLevel, buildBugHuntPayload, evaluateBugHuntStars } from '../shared/bug-hunt.js'
+import { GATEKEEPER_LEVELS, getGatekeeperLevel, buildGatekeeperPayload, evaluateGatekeeperStars } from '../shared/gatekeeper.js'
+import { OUTPUT_ORACLE_LEVELS, getOutputOracleLevel, buildOutputOraclePayload, evaluateOutputOracleStars } from '../shared/output-oracle.js'
+import { TYPE_SORTER_LEVELS, getTypeSorterLevel, buildTypeSorterPayload, evaluateTypeSorterStars } from '../shared/type-sorter.js'
+import { VARIABLE_VAULT_LEVELS, getVariableVaultLevel, buildVariableVaultPayload, evaluateVariableVaultStars } from '../shared/variable-vault.js'
 import { GAMES_PATH_1, GAMES_COMING_SOON, gameProgressSummary, isGameUnlocked } from '../shared/games.js'
 import { buildRequestPayload } from '../shared/runner.js'
 import { registerBattleRoutes } from './battle-routes.js'
@@ -755,6 +759,47 @@ registerGameRoutes('bug-hunt', {
   unlocked: ({ completedLessons }) => completedLessons.has(1),
   lockedMessage: 'Complete Lesson 1 to unlock Bug Hunt.',
   failureReason: 'Run the tests to see which checks still fail.',
+})
+
+// Phase 4C — variables, types, conditions and reading code (PRD §6, §9).
+registerGameRoutes('variable-vault', {
+  levels: VARIABLE_VAULT_LEVELS,
+  getLevel: getVariableVaultLevel,
+  buildPayload: buildVariableVaultPayload,
+  evaluateStars: evaluateVariableVaultStars,
+  unlocked: ({ completedLessons }) => completedLessons.has(2),
+  lockedMessage: 'Complete Lesson 2 to unlock Variable Vault.',
+  failureReason: 'Trace the snippet and enter every final variable value.',
+})
+
+registerGameRoutes('output-oracle', {
+  levels: OUTPUT_ORACLE_LEVELS,
+  getLevel: getOutputOracleLevel,
+  buildPayload: buildOutputOraclePayload,
+  evaluateStars: evaluateOutputOracleStars,
+  unlocked: ({ completedLessons }) => completedLessons.has(2),
+  lockedMessage: 'Complete Lesson 2 to unlock Output Oracle.',
+  failureReason: 'Predict what each program prints before you check.',
+})
+
+registerGameRoutes('type-sorter', {
+  levels: TYPE_SORTER_LEVELS,
+  getLevel: getTypeSorterLevel,
+  buildPayload: buildTypeSorterPayload,
+  evaluateStars: evaluateTypeSorterStars,
+  unlocked: ({ completedLessons }) => completedLessons.has(3),
+  lockedMessage: 'Complete Lesson 3 to unlock Type Sorter.',
+  failureReason: 'Sort every value into its correct type bin.',
+})
+
+registerGameRoutes('gatekeeper', {
+  levels: GATEKEEPER_LEVELS,
+  getLevel: getGatekeeperLevel,
+  buildPayload: buildGatekeeperPayload,
+  evaluateStars: evaluateGatekeeperStars,
+  unlocked: ({ completedLessons }) => completedLessons.has(4),
+  lockedMessage: 'Complete Lesson 4 to unlock Gatekeeper.',
+  failureReason: 'Run your gate rules so every visitor is sorted correctly.',
 })
 
 // --- Battle + Quiz Builder (PRD §10) ---

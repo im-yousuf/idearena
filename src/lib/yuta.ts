@@ -10,7 +10,7 @@
 
 export type TutorMessage = { from: 'yuta' | 'you'; text: string; mood?: 'teaching' | 'thinking' | 'curious' }
 
-const PROGRAMMING_TERMS = /\b(python|print|input|int|float|str|bool|string|number|variable|assign|loop|for|while|if|else|elif|and|or|not|range|list|dict|index|indent|syntax|quote|comma|error|traceback|code|line|return|function|operator|remainder|modulo|test|output|run|program|comment|order|value|true|false|move|turn_left|turn_right|turn|maze|gem|flag|wall|robot|plant|water|harvest|is_dry|farm|crop|soil|seed|dry|wet|field)\b|%|>=|<=|==|\+/i
+const PROGRAMMING_TERMS = /\b(python|print|input|int|float|str|bool|string|number|variable|assign|loop|for|while|if|else|elif|and|or|not|range|list|dict|index|indent|syntax|quote|comma|error|traceback|code|line|return|function|operator|remainder|modulo|test|output|run|program|comment|order|value|true|false|condition|conditional|gate|gatekeeper|visitor|oracle|predict|streak|sorter|bin|convert|conversion|trace|vault|dial|move|turn_left|turn_right|turn|maze|gem|flag|wall|robot|plant|water|harvest|is_dry|farm|crop|soil|seed|dry|wet|field)\b|%|>=|<=|==|\+/i
 
 export const YUTA_INTRO: TutorMessage = {
   from: 'yuta',
@@ -103,6 +103,10 @@ export function yutaReply(question: string, context: { concept: string; errorTyp
       variables: 'Here is a small example of variables:\nscore = 3\nscore = score + 1\nprint(score) — the name score now holds 4.',
       input_types: 'Here is a small example of converting input:\nage = int(input("Age? "))\nprint(age + 1) — int() turns the text into a number first.',
       conditions: 'Here is a small example of a condition:\nn = 10\nif n >= 10:\n    print("big")\nelse:\n    print("small") — remember the 4 spaces.',
+      reading_code: 'Here is a small example to trace in your head:\nx = 2\ny = x + 3\nx = 1\nprint(x, y) — y remembered 5 from the first x, so this prints 1 5.',
+      debugging: 'Here is a small example of reading a bug:\nname = "Yuta"\nprint("Hi " + name) — check the spelling of every name, then the quotes and brackets on the line the error points to.',
+      program_flow: 'Here is a small example of program order:\nprint("One")\nprint("Two") — Python runs each line from top to bottom unless a loop or function changes the order.',
+      syntax: 'Here is a small example of syntax:\nprint("Hello") — text needs quotes and the bracket must close on the same call.',
       robot_maze: 'Here is a small example of repeating moves:\nfor _ in range(3):\n    move() — that walks forward three tiles. Indent the repeated line with 4 spaces.',
       farm_bot: 'Here is a small example of tending three tiles:\nfor _ in range(3):\n    move()\n    plant()\n    water()\n    harvest() — 4-space indentation keeps all four commands inside the loop.',
     }

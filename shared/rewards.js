@@ -162,6 +162,10 @@ export const GAME_CONCEPTS = [
   { id: 'code-jigsaw', label: 'Code Jigsaw', concept: 'Program flow', icon: 'widgets' },
   { id: 'missing-piece', label: 'Missing Piece', concept: 'Syntax', icon: 'edit_note' },
   { id: 'bug-hunt', label: 'Bug Hunt', concept: 'Debugging', icon: 'bug_report' },
+  { id: 'variable-vault', label: 'Variable Vault', concept: 'Variables', icon: 'lock' },
+  { id: 'output-oracle', label: 'Output Oracle', concept: 'Reading code', icon: 'terminal' },
+  { id: 'type-sorter', label: 'Type Sorter', concept: 'Data types', icon: 'sort' },
+  { id: 'gatekeeper', label: 'Gatekeeper', concept: 'Conditions', icon: 'castle' },
 ]
 
 /** 0–100 mastery for a game from its levels (Phase 1–2 paths have 10 levels, 3 stars each). */
