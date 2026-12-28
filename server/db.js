@@ -218,9 +218,9 @@ CREATE TABLE IF NOT EXISTS battles (
   paused_remaining_ms INTEGER,
   skipped INTEGER NOT NULL DEFAULT 0,
   version INTEGER NOT NULL DEFAULT 0,
-  created_at INTEGER NOT NULL,
-  started_at INTEGER,
-  ended_at INTEGER
+  created_at BIGINT NOT NULL,
+  started_at BIGINT,
+  ended_at BIGINT
 );
 
 CREATE TABLE IF NOT EXISTS battle_players (
@@ -229,8 +229,8 @@ CREATE TABLE IF NOT EXISTS battle_players (
   token TEXT NOT NULL UNIQUE,
   user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
   nickname TEXT NOT NULL,
-  joined_at INTEGER NOT NULL,
-  last_seen_at INTEGER NOT NULL,
+  joined_at BIGINT NOT NULL,
+  last_seen_at BIGINT NOT NULL,
   removed INTEGER NOT NULL DEFAULT 0,
   score INTEGER NOT NULL DEFAULT 0,
   correct_count INTEGER NOT NULL DEFAULT 0,
@@ -248,7 +248,7 @@ CREATE TABLE IF NOT EXISTS battle_answers (
   correct INTEGER NOT NULL DEFAULT 0,
   points INTEGER NOT NULL DEFAULT 0,
   remaining_ms INTEGER NOT NULL DEFAULT 0,
-  created_at INTEGER NOT NULL,
+  created_at BIGINT NOT NULL,
   UNIQUE (player_id, question_index)
 );
 
@@ -435,9 +435,9 @@ CREATE TABLE IF NOT EXISTS battles (
   paused_remaining_ms INTEGER,
   skipped INTEGER NOT NULL DEFAULT 0,
   version INTEGER NOT NULL DEFAULT 0,
-  created_at INTEGER NOT NULL,
-  started_at INTEGER,
-  ended_at INTEGER
+  created_at BIGINT NOT NULL,
+  started_at BIGINT,
+  ended_at BIGINT
 );
 
 CREATE TABLE IF NOT EXISTS battle_players (
@@ -446,8 +446,8 @@ CREATE TABLE IF NOT EXISTS battle_players (
   token TEXT NOT NULL UNIQUE,
   user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
   nickname TEXT NOT NULL,
-  joined_at INTEGER NOT NULL,
-  last_seen_at INTEGER NOT NULL,
+  joined_at BIGINT NOT NULL,
+  last_seen_at BIGINT NOT NULL,
   removed INTEGER NOT NULL DEFAULT 0,
   score INTEGER NOT NULL DEFAULT 0,
   correct_count INTEGER NOT NULL DEFAULT 0,
@@ -465,7 +465,7 @@ CREATE TABLE IF NOT EXISTS battle_answers (
   correct INTEGER NOT NULL DEFAULT 0,
   points INTEGER NOT NULL DEFAULT 0,
   remaining_ms INTEGER NOT NULL DEFAULT 0,
-  created_at INTEGER NOT NULL,
+  created_at BIGINT NOT NULL,
   UNIQUE (player_id, question_index)
 );
 
@@ -558,6 +558,12 @@ export async function initDb() {
     await exec(`
       ALTER TABLE battles ALTER COLUMN question_started_at TYPE BIGINT;
       ALTER TABLE battles ALTER COLUMN question_deadline_at TYPE BIGINT;
+      ALTER TABLE battles ALTER COLUMN created_at TYPE BIGINT;
+      ALTER TABLE battles ALTER COLUMN started_at TYPE BIGINT;
+      ALTER TABLE battles ALTER COLUMN ended_at TYPE BIGINT;
+      ALTER TABLE battle_players ALTER COLUMN joined_at TYPE BIGINT;
+      ALTER TABLE battle_players ALTER COLUMN last_seen_at TYPE BIGINT;
+      ALTER TABLE battle_answers ALTER COLUMN created_at TYPE BIGINT;
     `)
   } else {
     sqlite.exec(SCHEMA_SQLITE)
