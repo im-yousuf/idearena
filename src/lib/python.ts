@@ -32,6 +32,21 @@ export type GameFinal = {
   extra?: number
   eaten?: number
   foodTotal?: number
+  built?: number[]
+  placedTotal?: number
+  gapsDone?: number
+  gaps?: number
+  targetTotal?: number
+  printed?: string
+  delivered?: string[]
+  deliveredTotal?: number
+  parcelsTotal?: number
+  batteryUsed?: number
+  battery?: number
+  rulesMet?: number
+  rulesTotal?: number
+  passed?: number
+  total?: number
 }
 
 export type PythonResult = {

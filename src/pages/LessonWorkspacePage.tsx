@@ -565,6 +565,6 @@ export function LessonRoute({ demo = false }: { demo?: boolean }) {
 }
 
 export function LessonTitleHint({ number }: { number: number }) {
-  const names = ['', 'Print and sequence', 'Variables', 'Input and data types', 'Operators and conditions']
+  const names = ['', 'Print and sequence', 'Variables', 'Input and data types', 'Operators and conditions', 'For loops', 'While loops', 'Strings', 'Lists and dictionaries', 'Functions', 'Searching and sorting']
   return <>{names[number] || ''}</>
 }

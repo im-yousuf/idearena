@@ -16,6 +16,8 @@ import { GATEKEEPER_LEVELS, getGatekeeperLevel, buildGatekeeperPayload, evaluate
 import { OUTPUT_ORACLE_LEVELS, getOutputOracleLevel, buildOutputOraclePayload, evaluateOutputOracleStars } from '../shared/output-oracle.js'
 import { TYPE_SORTER_LEVELS, getTypeSorterLevel, buildTypeSorterPayload, evaluateTypeSorterStars } from '../shared/type-sorter.js'
 import { VARIABLE_VAULT_LEVELS, getVariableVaultLevel, buildVariableVaultPayload, evaluateVariableVaultStars } from '../shared/variable-vault.js'
+import { BRIDGE_BUILDER_LEVELS, getBridgeBuilderLevel, buildBridgeBuilderPayload, evaluateBridgeBuilderStars } from '../shared/bridge-builder.js'
+import { DRONE_DELIVERY_LEVELS, getDroneDeliveryLevel, buildDroneDeliveryPayload, evaluateDroneDeliveryStars } from '../shared/drone-delivery.js'
 import { GAMES_PATH_1, GAMES_COMING_SOON, gameProgressSummary, isGameUnlocked } from '../shared/games.js'
 import { buildRequestPayload } from '../shared/runner.js'
 import { registerBattleRoutes } from './battle-routes.js'
@@ -717,7 +719,7 @@ registerGameRoutes('password-forge', {
   evaluateStars: evaluatePasswordForgeStars,
   unlocked: ({ completedLessons }) => completedLessons.has(7),
   lockedMessage: 'Complete Lesson 7 to unlock Password Forge.',
-  failureReason: 'Run your code to build or check the password.',
+  failureReason: 'Write is_strong(pw) so it returns True only for strong passwords.',
 })
 
 registerGameRoutes('inventory-quest', {
@@ -728,6 +730,27 @@ registerGameRoutes('inventory-quest', {
   unlocked: ({ completedLessons }) => completedLessons.has(8),
   lockedMessage: 'Complete Lesson 8 to unlock Inventory Quest.',
   failureReason: 'Run your code to complete the inventory quest.',
+})
+
+// Phase 4D — functions and string validation (PRD §6, §9).
+registerGameRoutes('bridge-builder', {
+  levels: BRIDGE_BUILDER_LEVELS,
+  getLevel: getBridgeBuilderLevel,
+  buildPayload: buildBridgeBuilderPayload,
+  evaluateStars: evaluateBridgeBuilderStars,
+  unlocked: ({ completedLessons }) => completedLessons.has(9),
+  lockedMessage: 'Complete Lesson 9 to unlock Bridge Builder.',
+  failureReason: 'Call your place_span() function for every gap and cross_island() between gaps.',
+})
+
+registerGameRoutes('drone-delivery', {
+  levels: DRONE_DELIVERY_LEVELS,
+  getLevel: getDroneDeliveryLevel,
+  buildPayload: buildDroneDeliveryPayload,
+  evaluateStars: evaluateDroneDeliveryStars,
+  unlocked: ({ completedLessons }) => completedLessons.has(9),
+  lockedMessage: 'Complete Lesson 9 to unlock Drone Delivery.',
+  failureReason: 'Call deliver(rooftop, parcel) for every parcel within the battery budget.',
 })
 
 // Phase 4A — practice games (PRD §15): Code Jigsaw, Missing Piece, Bug Hunt.
@@ -822,8 +845,8 @@ app.get('/api/student/dashboard', requireAuth, requireRole('student'), async (re
   if (classes.length) {
     assignments = await query(`
       SELECT a.*, c.name AS class_name FROM assignments a JOIN classes c ON c.id = a.class_id
-      WHERE a.class_id = ANY(?) ORDER BY a.due_date
-    `, [classes.map((c) => c.id)])
+      WHERE a.class_id IN (${classes.map(() => '?').join(', ')}) ORDER BY a.due_date
+    `, classes.map((c) => c.id))
   }
 
   const leaderboard = classes.length

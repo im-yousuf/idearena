@@ -1159,6 +1159,369 @@ def _run_vault(config):
     return result
 
 
+def _run_bridge(code, config):
+    """Bridge Builder (PRD §9.5): reuse a student's place_span function across gaps."""
+    spans = config.get("spans") or []
+    fn_name = str(config.get("functionName") or "place_span")
+    require_total = bool(config.get("requireTotal"))
+    target_total = sum(int(s.get("length") or 0) for s in spans)
+    total_gaps = len(spans)
+    state = {"gap": 0, "filled": [0] * total_gaps, "steps": 0}
+    result = {"stdout": "", "error": None, "results": []}
+    buf = io.StringIO()
+    error_reason = ""
+
+    def _caller_name():
+        try:
+            return sys._getframe(2).f_code.co_name
+        except Exception:
+            return ""
+
+    def drop_plank(kind="wood"):
+        state["steps"] += 1
+        if state["steps"] > 200:
+            raise _GameFail("Too many planks! Check for an endless loop inside " + fn_name + "().")
+        if fn_name and _caller_name() != fn_name:
+            raise _GameFail("Call your " + fn_name + "(...) function to place planks instead of calling drop_plank() directly.")
+        if total_gaps == 0:
+            raise _GameFail("There are no gaps to build here.")
+        idx = state["gap"]
+        if idx >= total_gaps:
+            raise _GameFail("Every gap is already full — there are no more planks to place.")
+        span = spans[idx]
+        want_len = int(span.get("length") or 0)
+        want_kind = str(span.get("kind") or "wood")
+        if state["filled"][idx] >= want_len:
+            raise _GameFail("Gap " + str(idx + 1) + " is already full (" + str(want_len) + " plank" + ("" if want_len == 1 else "s") + "). Move on with cross_island().")
+        if str(kind) != want_kind:
+            raise _GameFail("Gap " + str(idx + 1) + " needs " + want_kind + " planks, but drop_plank() was given '" + str(kind) + "'.")
+        state["filled"][idx] += 1
+
+    def cross_island():
+        state["steps"] += 1
+        idx = state["gap"]
+        if idx >= total_gaps - 1:
+            raise _GameFail("There is no island to cross after the last gap.")
+        want_len = int(spans[idx].get("length") or 0)
+        if state["filled"][idx] < want_len:
+            raise _GameFail("Finish gap " + str(idx + 1) + " before crossing the island (" + str(state["filled"][idx]) + " of " + str(want_len) + " planks placed).")
+        state["gap"] = idx + 1
+
+    ns = {"__name__": "__main__", "drop_plank": drop_plank, "cross_island": cross_island}
+    failed = False
+    try:
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+            exec(compile(code, "submission.py", "exec"), ns)
+    except _GameFail as exc:
+        failed = True
+        error_reason = str(exc)
+        result["error"] = {"type": "BridgeError", "message": error_reason, "tip": "Use " + fn_name + "() for each gap and cross_island() between gaps — check the plank length and material.", "traceback": ""}
+    except Exception as exc:
+        failed = True
+        error_type = type(exc).__name__
+        message = _friendly(error_type, str(exc))
+        message["traceback"] = traceback.format_exc(limit=4)
+        result["error"] = message
+        error_reason = message["message"]
+
+    if not failed and total_gaps and not callable(ns.get(fn_name)) and sum(state["filled"]) == 0:
+        error_reason = "Define a function called " + fn_name + "(...) and call it to build each gap."
+
+    stdout_text = buf.getvalue()
+    printed_lines = [ln.strip() for ln in stdout_text.splitlines() if ln.strip()]
+    total_ok = bool(printed_lines) and printed_lines[-1] == str(target_total)
+    rows = []
+    built = state["filled"]
+    for i, span in enumerate(spans):
+        want_len = int(span.get("length") or 0)
+        want_kind = str(span.get("kind") or "wood")
+        got = built[i]
+        name = "Gap " + str(i + 1) + " · " + str(want_len) + " " + want_kind + (" plank" if want_len == 1 else " planks")
+        if got >= want_len and got > 0:
+            rows.append({"name": name, "passed": True, "message": ""})
+            continue
+        if error_reason and i == min(state["gap"], total_gaps - 1):
+            msg = error_reason
+        elif got > 0:
+            msg = "Gap " + str(i + 1) + " has " + str(got) + " of " + str(want_len) + " planks."
+        else:
+            msg = "Gap " + str(i + 1) + " is not built yet — call " + fn_name + "(" + str(want_len) + ") to fill it."
+        rows.append({"name": name, "passed": False, "message": msg})
+    if require_total:
+        rows.append({
+            "name": "Total planks printed",
+            "passed": total_ok,
+            "message": "" if total_ok else ("Print the total number of planks (" + str(target_total) + ") after adding the returned values." if not error_reason else error_reason),
+        })
+    result["results"] = rows
+    result["stdout"] = stdout_text
+    passed_rows = sum(1 for row in rows if row["passed"])
+    failed_rows = [row for row in rows if not row["passed"]]
+    won = (not failed) and bool(spans) and all(built[i] >= int(spans[i].get("length") or 0) and built[i] > 0 for i in range(total_gaps)) and (not require_total or total_ok)
+    reason = ""
+    if not won:
+        reason = error_reason or (failed_rows[0]["message"] if failed_rows else "The bridge is not finished yet.")
+    result["game"] = {
+        "won": won,
+        "reason": reason,
+        "frames": [],
+        "final": {
+            "row": 0,
+            "col": 0,
+            "dir": 0,
+            "steps": state["steps"],
+            "lines": _count_code_lines(code),
+            "built": built,
+            "placedTotal": sum(built),
+            "gapsDone": sum(1 for i in range(total_gaps) if built[i] >= int(spans[i].get("length") or 0) and built[i] > 0),
+            "gaps": total_gaps,
+            "targetTotal": target_total,
+            "printed": stdout_text.strip(),
+            "passed": passed_rows,
+            "total": len(rows),
+        },
+    }
+    return result
+
+
+def _run_drone(code, config):
+    """Drone Delivery (PRD §9.11): deliver every parcel within the battery budget."""
+    fn_name = str(config.get("functionName") or "deliver")
+    battery = int(config.get("battery") or 0)
+    pads = config.get("pads") or []
+    start = config.get("start") or {"name": "Launch Pad", "x": 0}
+    start_x = int(start.get("x") or 0)
+    pad_by_name = {}
+    deliveries = []
+    for pad in pads:
+        pname = str(pad.get("name") or "")
+        pad_by_name[pname] = pad
+        for parcel in (pad.get("parcels") or []):
+            deliveries.append((pname, str(parcel)))
+    state = {"x": start_x, "batteryUsed": 0, "steps": 0, "at": None, "delivered": {}}
+    result = {"stdout": "", "error": None, "results": []}
+    buf = io.StringIO()
+    error_reason = ""
+
+    def _caller_name():
+        try:
+            return sys._getframe(2).f_code.co_name
+        except Exception:
+            return ""
+
+    def fly_to(rooftop):
+        state["steps"] += 1
+        if state["steps"] > 120:
+            raise _GameFail("The drone made too many trips! Check for an endless loop inside " + fn_name + "().")
+        if fn_name and _caller_name() != fn_name:
+            raise _GameFail("Call your " + fn_name + "(rooftop, parcel) function instead of calling fly_to() directly.")
+        pad = pad_by_name.get(str(rooftop))
+        if pad is None:
+            raise _GameFail("Unknown rooftop '" + str(rooftop) + "'. Use one of the pad names in the skyline.")
+        pad_x = int(pad.get("x") or 0)
+        cost = abs(pad_x - state["x"])
+        if state["batteryUsed"] + cost > battery:
+            raise _GameFail("Battery ran out on the way to " + str(rooftop) + "! Plan a route that uses at most " + str(battery) + " battery.")
+        state["batteryUsed"] += cost
+        state["x"] = pad_x
+        state["at"] = pad
+
+    def drop_parcel(parcel):
+        state["steps"] += 1
+        if fn_name and _caller_name() != fn_name:
+            raise _GameFail("Call your " + fn_name + "(rooftop, parcel) function instead of calling drop_parcel() directly.")
+        pad = state.get("at")
+        if pad is None:
+            raise _GameFail("Fly to a rooftop with fly_to(rooftop) before calling drop_parcel(parcel).")
+        pname = str(pad.get("name") or "")
+        parcel_name = str(parcel)
+        if parcel_name not in [str(x) for x in (pad.get("parcels") or [])]:
+            raise _GameFail(parcel_name + " is not a parcel for " + pname + ".")
+        if parcel_name in state["delivered"]:
+            raise _GameFail(parcel_name + " has already been delivered.")
+        state["delivered"][parcel_name] = pname
+
+    ns = {"__name__": "__main__", "fly_to": fly_to, "drop_parcel": drop_parcel}
+    failed = False
+    try:
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+            exec(compile(code, "submission.py", "exec"), ns)
+    except _GameFail as exc:
+        failed = True
+        error_reason = str(exc)
+        result["error"] = {"type": "DroneError", "message": error_reason, "tip": "Use deliver(rooftop, parcel) for each parcel and group drops on the same pad to save battery.", "traceback": ""}
+    except Exception as exc:
+        failed = True
+        error_type = type(exc).__name__
+        message = _friendly(error_type, str(exc))
+        message["traceback"] = traceback.format_exc(limit=4)
+        result["error"] = message
+        error_reason = message["message"]
+
+    if not failed and deliveries and not callable(ns.get(fn_name)) and not state["delivered"]:
+        error_reason = "Define a function called " + fn_name + "(rooftop, parcel) and call it for each parcel."
+
+    rows = []
+    for pname, parcel in deliveries:
+        ok = state["delivered"].get(parcel) == pname
+        message = ""
+        if not ok:
+            if error_reason:
+                message = error_reason
+            else:
+                message = "Deliver " + parcel + " to " + pname + "."
+        rows.append({"name": pname + " · " + parcel, "passed": ok, "message": message})
+    result["results"] = rows
+    result["stdout"] = buf.getvalue()
+    passed_rows = sum(1 for row in rows if row["passed"])
+    failed_rows = [row for row in rows if not row["passed"]]
+    won = (not failed) and bool(deliveries) and all(state["delivered"].get(parcel) == pname for pname, parcel in deliveries)
+    reason = ""
+    if not won:
+        reason = error_reason or (failed_rows[0]["message"] if failed_rows else "Not every parcel has been delivered yet.")
+    delivered_list = [parcel for parcel in state["delivered"].keys()]
+    result["game"] = {
+        "won": won,
+        "reason": reason,
+        "frames": [],
+        "final": {
+            "row": 0,
+            "col": 0,
+            "dir": 0,
+            "steps": state["steps"],
+            "lines": _count_code_lines(code),
+            "delivered": delivered_list,
+            "deliveredTotal": len(delivered_list),
+            "parcelsTotal": len(deliveries),
+            "batteryUsed": state["batteryUsed"],
+            "battery": battery,
+            "passed": passed_rows,
+            "total": len(rows),
+        },
+    }
+    return result
+
+
+def _run_password(code, config):
+    """Password Forge (PRD §9.16): check the student's validator against made-up passwords."""
+    fn_name = str(config.get("functionName") or "is_strong")
+    rules = [str(r.get("label") if isinstance(r, dict) else r) for r in (config.get("rules") or [])]
+    cases = config.get("cases") or []
+    result = {"stdout": "", "error": None, "results": []}
+    ns = {"__name__": "__main__"}
+    buf = io.StringIO()
+    lines = _count_code_lines(code)
+    try:
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+            exec(compile(code, "submission.py", "exec"), ns)
+    except Exception as exc:
+        error_type = type(exc).__name__
+        message = _friendly(error_type, str(exc))
+        message["traceback"] = traceback.format_exc(limit=4)
+        result["error"] = message
+        result["stdout"] = buf.getvalue()
+        result["results"] = [{"name": str(case.get("password") or ""), "passed": False, "message": message["message"]} for case in cases]
+        result["game"] = {
+            "won": False,
+            "reason": message["message"],
+            "frames": [],
+            "final": {"row": 0, "col": 0, "dir": 0, "steps": 0, "lines": lines, "rulesMet": 0, "rulesTotal": len(rules), "passed": 0, "total": len(cases)},
+        }
+        return result
+
+    fn = ns.get(fn_name)
+    rows = []
+    if not callable(fn):
+        reason = "Define a function called " + fn_name + "(pw) that returns True or False."
+        for case in cases:
+            rows.append({"name": str(case.get("password") or ""), "passed": False, "message": reason})
+        result["results"] = rows
+        result["stdout"] = buf.getvalue()
+        result["game"] = {
+            "won": False,
+            "reason": reason,
+            "frames": [],
+            "final": {"row": 0, "col": 0, "dir": 0, "steps": 0, "lines": lines, "rulesMet": 0, "rulesTotal": len(rules), "passed": 0, "total": len(cases)},
+        }
+        return result
+
+    passed_rows = 0
+    first_fail = ""
+    for idx, case in enumerate(cases):
+        password_text = str(case.get("password") or "")
+        expected = bool(case.get("expected"))
+        rule_index = case.get("rule")
+        try:
+            got = bool(fn(password_text))
+        except Exception as exc:
+            message = fn_name + "() raised " + type(exc).__name__ + " for '" + password_text + "': " + str(exc)
+            rows.append({"name": password_text, "passed": False, "message": message})
+            if not first_fail:
+                first_fail = message
+            continue
+        if got == expected:
+            passed_rows += 1
+            rows.append({"name": password_text, "passed": True, "message": ""})
+            continue
+        if expected:
+            message = "'" + password_text + "' is a strong password, but " + fn_name + "() returned False."
+        else:
+            label = ""
+            try:
+                ri = int(rule_index)
+                if 0 <= ri < len(rules):
+                    label = " — it breaks the rule: " + rules[ri]
+            except (TypeError, ValueError):
+                label = ""
+            message = "'" + password_text + "' should be rejected" + label + "."
+        rows.append({"name": password_text, "passed": False, "message": message})
+        if not first_fail:
+            first_fail = message
+
+    valid_ok = True
+    for idx, case in enumerate(cases):
+        try:
+            ri = int(case.get("rule"))
+        except (TypeError, ValueError):
+            ri = -1
+        if ri < 0 and not rows[idx]["passed"]:
+            valid_ok = False
+    rules_met = 0
+    for ri in range(len(rules)):
+        bad_indices = []
+        for idx, case in enumerate(cases):
+            try:
+                cri = int(case.get("rule"))
+            except (TypeError, ValueError):
+                cri = -1
+            if cri == ri:
+                bad_indices.append(idx)
+        if valid_ok and bad_indices and all(rows[idx]["passed"] for idx in bad_indices):
+            rules_met += 1
+
+    won = bool(cases) and passed_rows == len(cases)
+    reason = "" if won else (first_fail or "Not every rule is checked yet.")
+    result["results"] = rows
+    result["stdout"] = buf.getvalue()
+    result["game"] = {
+        "won": won,
+        "reason": reason,
+        "frames": [],
+        "final": {
+            "row": 0,
+            "col": 0,
+            "dir": 0,
+            "steps": len(cases),
+            "lines": lines,
+            "rulesMet": rules_met,
+            "rulesTotal": len(rules),
+            "passed": passed_rows,
+            "total": len(cases),
+        },
+    }
+    return result
+
+
 def idearena_execute(request_json):
     req = json.loads(request_json)
     code = req.get("code", "")
@@ -1189,6 +1552,12 @@ def idearena_execute(request_json):
         return json.dumps(_run_typer(req.get("gameConfig") or {}))
     if game_id == "variable-vault":
         return json.dumps(_run_vault(req.get("gameConfig") or {}))
+    if game_id == "bridge-builder":
+        return json.dumps(_run_bridge(code, req.get("gameConfig") or {}))
+    if game_id == "drone-delivery":
+        return json.dumps(_run_drone(code, req.get("gameConfig") or {}))
+    if game_id == "password-forge":
+        return json.dumps(_run_password(code, req.get("gameConfig") or {}))
 
     if not tests:
         tests = [{"name": "Run", "code": "pass"}]

@@ -166,6 +166,8 @@ export const GAME_CONCEPTS = [
   { id: 'output-oracle', label: 'Output Oracle', concept: 'Reading code', icon: 'terminal' },
   { id: 'type-sorter', label: 'Type Sorter', concept: 'Data types', icon: 'sort' },
   { id: 'gatekeeper', label: 'Gatekeeper', concept: 'Conditions', icon: 'castle' },
+  { id: 'bridge-builder', label: 'Bridge Builder', concept: 'Functions', icon: 'architecture' },
+  { id: 'drone-delivery', label: 'Drone Delivery', concept: 'Functions', icon: 'flight' },
 ]
 
 /** 0–100 mastery for a game from its levels (Phase 1–2 paths have 10 levels, 3 stars each). */

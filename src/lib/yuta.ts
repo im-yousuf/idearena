@@ -10,7 +10,7 @@
 
 export type TutorMessage = { from: 'yuta' | 'you'; text: string; mood?: 'teaching' | 'thinking' | 'curious' }
 
-const PROGRAMMING_TERMS = /\b(python|print|input|int|float|str|bool|string|number|variable|assign|loop|for|while|if|else|elif|and|or|not|range|list|dict|index|indent|syntax|quote|comma|error|traceback|code|line|return|function|operator|remainder|modulo|test|output|run|program|comment|order|value|true|false|condition|conditional|gate|gatekeeper|visitor|oracle|predict|streak|sorter|bin|convert|conversion|trace|vault|dial|move|turn_left|turn_right|turn|maze|gem|flag|wall|robot|plant|water|harvest|is_dry|farm|crop|soil|seed|dry|wet|field)\b|%|>=|<=|==|\+/i
+const PROGRAMMING_TERMS = /\b(python|print|input|int|float|str|bool|string|number|variable|assign|loop|for|while|if|else|elif|and|or|not|range|list|dict|index|indent|syntax|quote|comma|error|traceback|code|line|return|function|def|parameter|argument|operator|remainder|modulo|test|output|run|program|comment|order|value|true|false|condition|conditional|gate|gatekeeper|visitor|oracle|predict|streak|sorter|bin|convert|conversion|trace|vault|dial|move|turn_left|turn_right|turn|maze|gem|flag|wall|robot|plant|water|harvest|is_dry|farm|crop|soil|seed|dry|wet|field|bridge|plank|span|island|place_span|drop_plank|cross_island|drone|parcel|rooftop|pad|battery|deliver|fly_to|drop_parcel|forge|password|rule|is_strong|uppercase|lowercase|digit|symbol|isupper|islower|isdigit|isalpha|banned|any|all)\b|%|>=|<=|==|\+/i
 
 export const YUTA_INTRO: TutorMessage = {
   from: 'yuta',
@@ -46,6 +46,38 @@ export function yutaReply(question: string, context: { concept: string; errorTyp
       from: 'yuta',
       mood: 'teaching',
       text: 'Indentation tells Python which lines belong inside an if, for or while block. Use 4 spaces for each level. Lines with the same indentation belong to the same block; dedent to leave the block.',
+    }
+  }
+
+  if (/password|is_strong|isupper|islower|isdigit|isalpha|uppercase|lowercase|symbol|banned|forge/.test(lower)) {
+    return {
+      from: 'yuta',
+      mood: 'teaching',
+      text: 'In Password Forge, write is_strong(pw) to return one True or False for the whole password. len(pw) checks the length, and any(c.isdigit() for c in pw), any(c.isupper() for c in pw) and any(c.islower() for c in pw) check for a digit, an uppercase letter or a lowercase letter. Combine every check with and in the return line. For banned words, use all(word not in pw.lower() for word in banned). Use made-up passwords only, and let Run show which rules match.',
+    }
+  }
+
+  if (/bridge|plank|span|island|place_span|drop_plank|cross_island/.test(lower)) {
+    return {
+      from: 'yuta',
+      mood: 'teaching',
+      text: 'In Bridge Builder, define place_span(length, kind="wood") once. Inside it, loop for i in range(length): and call drop_plank(kind); add return length when the level asks for the total. Then call place_span(...) for each gap and cross_island() to move to the next gap. A parameter lets the same function build wood or stone, and a default value lets callers leave kind out. Run shows how much of the bridge is built.',
+    }
+  }
+
+  if (/drone|parcel|rooftop|battery|deliver|fly_to|drop_parcel/.test(lower)) {
+    return {
+      from: 'yuta',
+      mood: 'teaching',
+      text: 'In Drone Delivery, deliver(rooftop, parcel) is your reusable function: it calls fly_to(rooftop) and then drop_parcel(parcel). Call deliver(...) once for every parcel. Flying between pads costs battery equal to the distance between them, so visit pads from left to right and drop all parcels for the same pad before moving on. Run shows which parcels arrived and how much battery is left.',
+    }
+  }
+
+  if (/function|def |return|parameter|argument/.test(lower)) {
+    return {
+      from: 'yuta',
+      mood: 'teaching',
+      text: 'A function is a reusable block of code. def name(parameters): defines it, the indented lines are its body, and return sends a value back to the caller. Call it by writing name(values). Parameters can have defaults, like def add(a, b=5):, so the caller may leave b out when calling add(2).',
     }
   }
 
@@ -109,6 +141,8 @@ export function yutaReply(question: string, context: { concept: string; errorTyp
       syntax: 'Here is a small example of syntax:\nprint("Hello") — text needs quotes and the bracket must close on the same call.',
       robot_maze: 'Here is a small example of repeating moves:\nfor _ in range(3):\n    move() — that walks forward three tiles. Indent the repeated line with 4 spaces.',
       farm_bot: 'Here is a small example of tending three tiles:\nfor _ in range(3):\n    move()\n    plant()\n    water()\n    harvest() — 4-space indentation keeps all four commands inside the loop.',
+      functions: 'Here is a small example of a function with a parameter and a return value:\ndef double(n):\n    return n * 2\n\nprint(double(4)) — double takes 4, returns 8, and print shows 8. Call double(5) to reuse it.',
+      strings: 'Here is a small example of checking a string:\npw = "Abc123"\nprint(len(pw) >= 6) — len(pw) is 6, so this prints True. String methods like pw.isupper() or c.isdigit() check single characters.',
     }
     return { from: 'yuta', mood: 'teaching', text: examples[context.concept] || examples.print_sequence }
   }

@@ -75,6 +75,10 @@ export function App() {
             <Route path="/games/password-forge/:levelNumber" element={<GamePlayPage game="password-forge" />} />
             <Route path="/games/inventory-quest" element={<GamePlayPage game="inventory-quest" />} />
             <Route path="/games/inventory-quest/:levelNumber" element={<GamePlayPage game="inventory-quest" />} />
+            <Route path="/games/bridge-builder" element={<GamePlayPage game="bridge-builder" />} />
+            <Route path="/games/bridge-builder/:levelNumber" element={<GamePlayPage game="bridge-builder" />} />
+            <Route path="/games/drone-delivery" element={<GamePlayPage game="drone-delivery" />} />
+            <Route path="/games/drone-delivery/:levelNumber" element={<GamePlayPage game="drone-delivery" />} />
             <Route path="/games/code-jigsaw" element={<GamePlayPage game="code-jigsaw" />} />
             <Route path="/games/code-jigsaw/:levelNumber" element={<GamePlayPage game="code-jigsaw" />} />
             <Route path="/games/missing-piece" element={<GamePlayPage game="missing-piece" />} />

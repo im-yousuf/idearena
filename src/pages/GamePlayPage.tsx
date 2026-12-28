@@ -7,6 +7,8 @@ import { PIXEL_PAINTER_LEVELS, buildPixelPainterPayload, evaluatePixelPainterSta
 import { SNAKE_CODER_LEVELS, buildSnakeCoderPayload, evaluateSnakeCoderStars, getSnakeCoderLevel } from '../../shared/snake-coder.js'
 import { TREASURE_HUNTER_LEVELS, buildTreasureHunterPayload, evaluateTreasureHunterStars, getTreasureHunterLevel } from '../../shared/treasure-hunter.js'
 import { PASSWORD_FORGE_LEVELS, buildPasswordForgePayload, evaluatePasswordForgeStars, getPasswordForgeLevel } from '../../shared/password-forge.js'
+import { BRIDGE_BUILDER_LEVELS, buildBridgeBuilderPayload, evaluateBridgeBuilderStars, getBridgeBuilderLevel } from '../../shared/bridge-builder.js'
+import { DRONE_DELIVERY_LEVELS, buildDroneDeliveryPayload, evaluateDroneDeliveryStars, getDroneDeliveryLevel } from '../../shared/drone-delivery.js'
 import { INVENTORY_QUEST_LEVELS, buildInventoryQuestPayload, evaluateInventoryQuestStars, getInventoryQuestLevel } from '../../shared/inventory-quest.js'
 import { CODE_JIGSAW_LEVELS, buildCodeJigsawPayload, buildJigsawTokens, evaluateCodeJigsawStars, getCodeJigsawLevel } from '../../shared/code-jigsaw.js'
 import { MISSING_PIECE_LEVELS, assembleMissingPiece, buildMissingPiecePayload, evaluateMissingPieceStars, getMissingPieceLevel } from '../../shared/missing-piece.js'
@@ -15,9 +17,11 @@ import { GATEKEEPER_LEVELS, buildGatekeeperPayload, evaluateGatekeeperStars, get
 import { OUTPUT_ORACLE_LEVELS, buildOutputOraclePayload, evaluateOutputOracleStars, getOutputOracleLevel } from '../../shared/output-oracle.js'
 import { TYPE_SORTER_LEVELS, buildTypeSorterPayload, evaluateTypeSorterStars, getTypeSorterLevel } from '../../shared/type-sorter.js'
 import { VARIABLE_VAULT_LEVELS, buildVariableVaultPayload, evaluateVariableVaultStars, getVariableVaultLevel } from '../../shared/variable-vault.js'
+import { BridgeBuilderBoard } from '../components/BridgeBuilderBoard'
 import { BugHuntBoard } from '../components/BugHuntBoard'
 import { CodeEditor } from '../components/CodeEditor'
 import { CodeJigsawBoard } from '../components/CodeJigsawBoard'
+import { DroneDeliveryBoard } from '../components/DroneDeliveryBoard'
 import { FarmBoard } from '../components/FarmBoard'
 import { FriendlyErrorCard } from '../components/FriendlyErrorCard'
 import { GatekeeperBoard } from '../components/GatekeeperBoard'
@@ -25,6 +29,7 @@ import { Icon } from '../components/Icon'
 import { MazeBoard } from '../components/MazeBoard'
 import { MissingPieceBoard } from '../components/MissingPieceBoard'
 import { OutputOracleBoard } from '../components/OutputOracleBoard'
+import { PasswordForgeBoard } from '../components/PasswordForgeBoard'
 import { PixelPainterBoard } from '../components/PixelPainterBoard'
 import { SnakeBoard } from '../components/SnakeBoard'
 import { TreasureHunterBoard } from '../components/TreasureHunterBoard'
@@ -43,6 +48,8 @@ export type GameKind =
   | 'snake-coder'
   | 'treasure-hunter'
   | 'password-forge'
+  | 'bridge-builder'
+  | 'drone-delivery'
   | 'inventory-quest'
   | 'code-jigsaw'
   | 'missing-piece'
@@ -60,7 +67,9 @@ const GOAL_TEXT: Record<GameKind, string> = {
   'pixel-painter': 'Recreate the target picture with nested loops',
   'snake-coder': 'Steer the snake to eat the food without crashing',
   'treasure-hunter': 'Collect keys, open doors and reach the treasure on every map',
-  'password-forge': 'Build or check a password against the rules',
+  'password-forge': 'Write a validator function that checks every password rule',
+  'bridge-builder': 'Write place_span() once and reuse it to build every gap',
+  'drone-delivery': 'Write deliver(rooftop, parcel) and deliver every parcel within the battery',
   'inventory-quest': 'Add, remove, find and count backpack items',
   'code-jigsaw': 'Arrange the shuffled lines into a working program',
   'missing-piece': 'Fill every blank so the program is complete',
@@ -139,6 +148,14 @@ type GameLevel = {
   items?: Array<{ text: string; type: string }>
   snippet?: string
   variables?: string[]
+  river?: string
+  spans?: Array<{ length: number; kind: string }>
+  requireTotal?: boolean
+  city?: string
+  battery?: number
+  pads?: Array<{ name: string; x: number; height: number; parcels: string[] }>
+  rules?: string[]
+  cases?: Array<{ password: string; expected: boolean; rule?: number }>
 }
 
 type GameFrame = MazeFrame & { tiles?: string[]; keys?: number; mapIndex?: number; eaten?: number }
@@ -253,14 +270,53 @@ const GAME_META = {
     getLevel: getPasswordForgeLevel,
     buildPayload: buildPasswordForgePayload,
     evaluateStars: evaluatePasswordForgeStars,
-    failureReason: 'Run your code to build or check the password.',
+    failureReason: 'Write is_strong(pw) so it returns True only for strong passwords.',
     tutorConcept: 'strings',
-    commands: ['print()', 'if', 'for', 'len()'],
+    commands: ['def is_strong(pw):', 'len(pw)', 'c.isdigit()', 'c.isupper()', 'c.islower()', 'any()', 'all()', 'return ... and ...'],
     blocks: [
-      { label: 'print()', insert: 'print()' },
-      { label: 'if', insert: 'if :\n    ' },
-      { label: 'for', insert: 'for c in password:\n    ' },
-      { label: 'len()', insert: 'len(password)' },
+      { label: 'def is_strong(pw):', insert: 'def is_strong(pw):\n    ' },
+      { label: 'len(pw) >= 8', insert: 'len(pw) >= 8' },
+      { label: 'any(c.isdigit())', insert: 'any(c.isdigit() for c in pw)' },
+      { label: 'any(c.isupper())', insert: 'any(c.isupper() for c in pw)' },
+      { label: 'any(c.islower())', insert: 'any(c.islower() for c in pw)' },
+      { label: 'return ... and ...', insert: '    return ' },
+    ],
+  },
+  'bridge-builder': {
+    apiId: 'bridge-builder',
+    title: 'Bridge Builder',
+    filename: 'bridge_builder.py',
+    levels: BRIDGE_BUILDER_LEVELS,
+    getLevel: getBridgeBuilderLevel,
+    buildPayload: buildBridgeBuilderPayload,
+    evaluateStars: evaluateBridgeBuilderStars,
+    failureReason: 'Call your place_span() function for every gap and cross_island() between gaps.',
+    tutorConcept: 'functions',
+    commands: ['drop_plank(kind)', 'place_span(length, kind)', 'cross_island()', 'return length'],
+    blocks: [
+      { label: 'place_span(length)', insert: 'place_span()' },
+      { label: 'cross_island()', insert: 'cross_island()' },
+      { label: 'def place_span(length):', insert: 'def place_span(length):\n    for i in range(length):\n        drop_plank()' },
+      { label: 'drop_plank(kind)', insert: 'drop_plank(kind)' },
+      { label: 'return length', insert: '    return length' },
+    ],
+  },
+  'drone-delivery': {
+    apiId: 'drone-delivery',
+    title: 'Drone Delivery',
+    filename: 'drone_delivery.py',
+    levels: DRONE_DELIVERY_LEVELS,
+    getLevel: getDroneDeliveryLevel,
+    buildPayload: buildDroneDeliveryPayload,
+    evaluateStars: evaluateDroneDeliveryStars,
+    failureReason: 'Call deliver(rooftop, parcel) for every parcel within the battery budget.',
+    tutorConcept: 'functions',
+    commands: ['deliver(rooftop, parcel)', 'fly_to(rooftop)', 'drop_parcel(parcel)', 'def deliver(rooftop, parcel):'],
+    blocks: [
+      { label: 'deliver(rooftop, parcel)', insert: 'deliver("", "")' },
+      { label: 'fly_to(rooftop)', insert: 'fly_to("")' },
+      { label: 'drop_parcel(parcel)', insert: 'drop_parcel("")' },
+      { label: 'def deliver(rooftop, parcel):', insert: 'def deliver(rooftop, parcel):\n    fly_to(rooftop)\n    drop_parcel(parcel)' },
     ],
   },
   'inventory-quest': {
@@ -457,6 +513,8 @@ const UNLOCK_TEXT: Record<GameKind, { text: string; to: string; cta: string }> =
   'snake-coder': { text: 'Finish Lesson 6', to: '/learn/6', cta: 'Go to Lesson 6' },
   'treasure-hunter': { text: 'Finish Lesson 4', to: '/learn/4', cta: 'Go to Lesson 4' },
   'password-forge': { text: 'Finish Lesson 7', to: '/learn/7', cta: 'Go to Lesson 7' },
+  'bridge-builder': { text: 'Finish Lesson 9', to: '/learn/9', cta: 'Go to Lesson 9' },
+  'drone-delivery': { text: 'Finish Lesson 9', to: '/learn/9', cta: 'Go to Lesson 9' },
   'inventory-quest': { text: 'Finish Lesson 8', to: '/learn/8', cta: 'Go to Lesson 8' },
   'code-jigsaw': { text: 'Finish Lesson 1', to: '/learn/1', cta: 'Go to Lesson 1' },
   'missing-piece': { text: 'Finish Lesson 1', to: '/learn/1', cta: 'Go to Lesson 1' },
@@ -537,6 +595,9 @@ export function GamePlayPage({ game }: { game: GameKind }) {
   const isOracle = game === 'output-oracle'
   const isSorter = game === 'type-sorter'
   const isVault = game === 'variable-vault'
+  const isBridge = game === 'bridge-builder'
+  const isDrone = game === 'drone-delivery'
+  const isPassword = game === 'password-forge'
   const isAnswerGame = isMissingPiece || isOracle || isSorter || isVault
   const usesEditor = !isJigsaw && !isAnswerGame
 
@@ -599,7 +660,13 @@ export function GamePlayPage({ game }: { game: GameKind }) {
                 ? "Hi! I'm Yuta, an AI Python study buddy. Ask about program order, indentation or loops — I won't tell you if your arrangement wins. That's what Check shows!"
                 : isGatekeeper
                   ? "Hi! I'm Yuta, an AI Python study buddy. Ask about if, elif, else, and, or or gate() — I won't tell you if every visitor passes. That's what Run shows!"
-                  : isOracle
+                  : isBridge
+                    ? "Hi! I'm Yuta, an AI Python study buddy. Ask about functions, parameters, place_span(), drop_plank(), cross_island() or return — I won't tell you if your bridge is finished. That's what Run shows!"
+                    : isDrone
+                      ? "Hi! I'm Yuta, an AI Python study buddy. Ask about functions, deliver(rooftop, parcel), fly_to(), drop_parcel() or battery — I won't tell you if every parcel is delivered. That's what Run shows!"
+                      : isPassword
+                        ? "Hi! I'm Yuta, an AI Python study buddy. Ask about strings, len(), any(), isupper(), isdigit() or return — I won't tell you if every rule is met. That's what Run shows!"
+                        : isOracle
                     ? "Hi! I'm Yuta, an AI Python study buddy. Ask about print(), variables, conditions, loops or functions — I won't tell you the output. That's what Check shows!"
                     : isSorter
                       ? "Hi! I'm Yuta, an AI Python study buddy. Ask about int, float, str, bool or conversions — I won't tell you which bin a value belongs in. That's what Check shows!"
@@ -938,7 +1005,7 @@ export function GamePlayPage({ game }: { game: GameKind }) {
     setReportSent(true)
   }
 
-  const blocks = useMemo(() => (level ? arrangeBlocks(level.solution, isGatekeeper) : []), [level, isGatekeeper])
+  const blocks = useMemo(() => (level ? arrangeBlocks(level.solution, isGatekeeper || isPassword) : []), [level, isGatekeeper, isPassword])
   const errorLine = result?.error ? parseErrorLine(result.error.traceback) : null
   const isGuest = guest || apiGuest
   const lockedByLesson = !isGuest && !lessonReady
@@ -957,6 +1024,13 @@ export function GamePlayPage({ game }: { game: GameKind }) {
   const mapsSolvedNow = outcome === 'stepping'
     ? mapIndex
     : result?.game?.final?.mapsSolved ?? (outcome === 'won' ? levelMapCount : 0)
+  const finalInfo = result?.game?.final
+  const totalGaps = level?.spans?.length || 0
+  const gapsDone = finalInfo?.gapsDone ?? (outcome === 'won' ? totalGaps : 0)
+  const totalParcels = (level?.pads || []).reduce((sum, pad) => sum + (pad.parcels?.length || 0), 0)
+  const deliveredParcels = finalInfo?.deliveredTotal ?? finalInfo?.delivered?.length ?? 0
+  const totalRules = level?.rules?.length || 0
+  const rulesMetCount = finalInfo?.rulesMet ?? 0
 
   const status = outcome === 'won'
     ? 'Completed!'
@@ -969,7 +1043,13 @@ export function GamePlayPage({ game }: { game: GameKind }) {
             ? `Map ${Math.min(mapIndex + 1, levelMapCount)} stopped`
             : isGatekeeper
               ? 'Some visitors stopped'
-              : isOracle
+              : isBridge
+                ? 'Bridge not finished yet'
+                : isDrone
+                  ? 'Parcels still waiting'
+                  : isPassword
+                    ? 'Some rules not met yet'
+                    : isOracle
                 ? 'Outputs do not match yet'
                 : isSorter
                   ? 'Some values in the wrong bin'
@@ -986,13 +1066,19 @@ export function GamePlayPage({ game }: { game: GameKind }) {
               ? `Map 1 · Facing ${DIRECTIONS[position.dir]}`
               : isGatekeeper
                 ? `${level?.visitors?.length || 0} visitors waiting`
-                : isOracle
-                  ? 'Crystal ball waiting'
-                  : isSorter
-                    ? 'Conveyor ready'
-                    : isVault
-                      ? 'Safe locked'
-                      : `Step 0 · Facing ${DIRECTIONS[position.dir]}`
+                : isBridge
+                  ? `${totalGaps} gaps to cross`
+                  : isDrone
+                    ? `${totalParcels} parcels waiting`
+                    : isPassword
+                      ? `${totalRules} rules to check`
+                      : isOracle
+                        ? 'Crystal ball waiting'
+                        : isSorter
+                          ? 'Conveyor ready'
+                          : isVault
+                            ? 'Safe locked'
+                            : `Step 0 · Facing ${DIRECTIONS[position.dir]}`
 
   if (!level) {
     return <main className="max-w-7xl mx-auto p-gutter-xl"><p className="text-body-lg text-ink">That level does not exist. <Link to="/play" className="text-violet-deep underline">Back to Games Hub</Link></p></main>
@@ -1019,15 +1105,21 @@ export function GamePlayPage({ game }: { game: GameKind }) {
                 ? 'Fill every blank with the right piece'
                 : isGatekeeper
                   ? 'Sort every visitor correctly'
-                  : isOracle
-                    ? 'Predict every output correctly'
-                    : isSorter
-                      ? 'Sort every value into the right bin'
-                      : isVault
-                        ? 'Enter every final variable value correctly'
-                        : isBugHunt
-                          ? 'Fix the bugs so every test passes'
-                          : GOAL_TEXT[game]
+                  : isBridge
+                    ? 'Build every gap with place_span() and cross each island'
+                    : isDrone
+                      ? 'Deliver every parcel within the battery limit'
+                      : isPassword
+                        ? 'Return True only for strong passwords'
+                        : isOracle
+                          ? 'Predict every output correctly'
+                          : isSorter
+                            ? 'Sort every value into the right bin'
+                            : isVault
+                              ? 'Enter every final variable value correctly'
+                              : isBugHunt
+                                ? 'Fix the bugs so every test passes'
+                                : GOAL_TEXT[game]
   const secondGoal = isJigsaw
     ? `Use only the lines the program needs (≤ ${level.targetLines} lines)`
     : isOracle
@@ -1054,22 +1146,34 @@ export function GamePlayPage({ game }: { game: GameKind }) {
               ? 'Fill every blank, then press Check.'
               : isGatekeeper
                 ? 'Write the gate() rule, then press Run.'
-                : isOracle
-                  ? 'Read each snippet, type what Python prints, then press Check.'
-                  : isSorter
-                    ? 'Sort every value into a bin, then press Check.'
-                    : isVault
-                      ? 'Trace the values, enter the final values, then press Check.'
-                      : isBugHunt
-                        ? 'Read the checks, fix the bugs, then press Run.'
-                        : 'Run your code when you are ready.'
+                : isBridge
+                  ? 'Write place_span(), call it for each gap, then press Run.'
+                  : isDrone
+                    ? 'Write deliver(rooftop, parcel), call it for each parcel, then press Run.'
+                    : isPassword
+                      ? 'Write is_strong(pw) to check every rule, then press Run.'
+                      : isOracle
+                        ? 'Read each snippet, type what Python prints, then press Check.'
+                        : isSorter
+                          ? 'Sort every value into a bin, then press Check.'
+                          : isVault
+                            ? 'Trace the values, enter the final values, then press Check.'
+                            : isBugHunt
+                              ? 'Read the checks, fix the bugs, then press Run.'
+                              : 'Run your code when you are ready.'
   const progressText = isJigsaw
     ? `${pickedLines.length} / ${jigsawTokens.filter((token) => !token.spare).length} lines placed`
     : isMissingPiece
       ? `${blankValues.filter((value) => value.trim()).length} / ${level.blanks?.length || 0} blanks filled`
       : isGatekeeper
         ? `${(result?.results || []).filter((r) => r.passed).length} / ${level.visitors?.length || 0} visitors sorted`
-        : isOracle
+        : isBridge
+          ? `${gapsDone} / ${totalGaps} gaps built`
+          : isDrone
+            ? `${deliveredParcels} / ${totalParcels} parcels delivered`
+            : isPassword
+              ? `${rulesMetCount} / ${totalRules} rules met`
+              : isOracle
           ? `${(result?.results || []).filter((r) => r.passed).length} / ${level.rounds?.length || 0} rounds right`
           : isSorter
             ? `${(result?.results || []).filter((r) => r.passed).length} / ${level.items?.length || 0} values sorted`
@@ -1251,6 +1355,33 @@ export function GamePlayPage({ game }: { game: GameKind }) {
               status={status}
             />
           )}
+          {isBridge && (
+            <BridgeBuilderBoard
+              level={level}
+              results={result?.results || []}
+              outcome={outcome}
+              status={status}
+              final={finalInfo}
+            />
+          )}
+          {isDrone && (
+            <DroneDeliveryBoard
+              level={level}
+              results={result?.results || []}
+              outcome={outcome}
+              status={status}
+              final={finalInfo}
+            />
+          )}
+          {isPassword && (
+            <PasswordForgeBoard
+              level={level}
+              results={result?.results || []}
+              outcome={outcome}
+              status={status}
+              final={finalInfo}
+            />
+          )}
           {isOracle && (
             <OutputOracleBoard
               level={level}
@@ -1347,7 +1478,13 @@ export function GamePlayPage({ game }: { game: GameKind }) {
                               ? 'Ask Yuta about quotes, operators or syntax…'
                               : isGatekeeper
                                 ? 'Ask Yuta about if, elif, and, or or gate()…'
-                                : isOracle
+                                : isBridge
+                                  ? 'Ask Yuta about functions, parameters, place_span() or return…'
+                                  : isDrone
+                                    ? 'Ask Yuta about functions, deliver() or battery…'
+                                    : isPassword
+                                      ? 'Ask Yuta about strings, any(), isupper() or isdigit()…'
+                                      : isOracle
                                   ? 'Ask Yuta about print(), loops or variables…'
                                   : isSorter
                                     ? 'Ask Yuta about int, float, str, bool or int()…'

@@ -9,11 +9,6 @@ type LessonInfo = { number: number; title: string; world: string; goal: string; 
 type Progress = { lessonNumber: number; completedSteps: number; completed: boolean }
 
 const FUTURE = [
-  { number: 5, title: 'For loops', unlocks: 'Farm Bot, Pixel Painter' },
-  { number: 6, title: 'While loops', unlocks: 'Snake Coder' },
-  { number: 7, title: 'Strings', unlocks: 'Password Forge' },
-  { number: 8, title: 'Lists and dictionaries', unlocks: 'Inventory Quest' },
-  { number: 9, title: 'Functions', unlocks: 'Bridge Builder, Drone Delivery' },
   { number: 10, title: 'Searching and sorting', unlocks: 'Search Detective, Sorting Race' },
 ]
 
@@ -40,7 +35,7 @@ export function LearnIndexPage() {
       <div className="flex flex-wrap items-end justify-between gap-gutter-md">
         <div>
           <span className="pill bg-violet-soft text-on-violet-soft border-2 border-violet self-start mb-2">
-            <Icon name="school" filled /> Lessons 1–4 available now
+            <Icon name="school" filled /> Lessons 1–9 available now
           </span>
           <h1 className="font-display text-headline-lg-mobile lg:text-headline-lg text-ink">Python Adventure</h1>
           <p className="font-body text-body-lg text-ink-muted">Five guided steps per lesson. Tests decide correctness; Yuta helps you get there.</p>

@@ -90,6 +90,30 @@ export const GAMES_PATH_1 = [
     unlockLesson: 8,
     levels: 10,
   },
+  {
+    id: 'bridge-builder',
+    title: 'Bridge Builder',
+    concept: 'Functions',
+    difficulty: 'Easy → Hard',
+    icon: 'architecture',
+    tone: 'yellow',
+    route: '/games/bridge-builder',
+    available: true,
+    unlockLesson: 9,
+    levels: 10,
+  },
+  {
+    id: 'drone-delivery',
+    title: 'Drone Delivery',
+    concept: 'Functions',
+    difficulty: 'Easy → Hard',
+    icon: 'flight',
+    tone: 'mint',
+    route: '/games/drone-delivery',
+    available: true,
+    unlockLesson: 9,
+    levels: 10,
+  },
   // Phase 4A — practice games that recur after lessons (PRD §6, §15).
   {
     id: 'code-jigsaw',
@@ -179,8 +203,6 @@ export const GAMES_PATH_1 = [
 ]
 
 export const GAMES_COMING_SOON = [
-  { title: 'Bridge Builder', concept: 'Functions', icon: 'architecture', tone: 'yellow' },
-  { title: 'Drone Delivery', concept: 'Functions', icon: 'flight', tone: 'mint' },
   { title: 'Search Detective', concept: 'Searching', icon: 'search', tone: 'violet' },
   { title: 'Sorting Race', concept: 'Sorting', icon: 'swap_vert', tone: 'yellow' },
   { title: 'Boss Battle', concept: 'Revision', icon: 'shield', tone: 'coral' },

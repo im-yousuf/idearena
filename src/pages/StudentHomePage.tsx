@@ -21,6 +21,11 @@ const LESSONS: LessonMeta[] = [
   { number: 2, title: 'Variables', world: 'World 1 · Starting Out' },
   { number: 3, title: 'Input and data types', world: 'World 2 · Choices' },
   { number: 4, title: 'Operators and conditions', world: 'World 2 · Choices' },
+  { number: 5, title: 'For loops', world: 'World 3 · Patterns' },
+  { number: 6, title: 'While loops', world: 'World 3 · Patterns' },
+  { number: 7, title: 'Strings', world: 'World 3 · Patterns' },
+  { number: 8, title: 'Lists and dictionaries', world: 'World 3 · Patterns' },
+  { number: 9, title: 'Functions', world: 'World 4 · Functions' },
 ]
 
 export function StudentHomePage() {
@@ -89,10 +94,10 @@ export function StudentHomePage() {
         <div className="flex flex-wrap items-end justify-between gap-gutter-sm">
           <div>
             <h2 className="font-display text-headline-lg-mobile lg:text-headline-lg text-ink">Python Adventure Map</h2>
-            <p className="font-body text-body-lg text-ink-muted">Ten lessons from your first print() to searching and sorting — lessons 1–4 are open now, and 5–10 are coming soon.</p>
+            <p className="font-body text-body-lg text-ink-muted">Ten lessons from your first print() to searching and sorting — lessons 1–9 are open now, and lesson 10 is coming soon.</p>
           </div>
           <span className="pill bg-mint-soft text-on-mint-soft border-2 border-mint">
-            <Icon name="check_circle" filled /> {completed.size} / 4 lessons complete
+            <Icon name="check_circle" filled /> {completed.size} / 9 lessons complete
           </span>
         </div>
 
