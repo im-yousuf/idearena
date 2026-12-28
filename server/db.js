@@ -554,6 +554,11 @@ export async function exec(sql) {
 export async function initDb() {
   if (USE_PG) {
     await exec(SCHEMA_PG)
+    // Migrate existing INTEGER columns to BIGINT for millisecond timestamps
+    await exec(`
+      ALTER TABLE battles ALTER COLUMN question_started_at TYPE BIGINT;
+      ALTER TABLE battles ALTER COLUMN question_deadline_at TYPE BIGINT;
+    `)
   } else {
     sqlite.exec(SCHEMA_SQLITE)
     // Lightweight migrations for databases created by earlier phases.
