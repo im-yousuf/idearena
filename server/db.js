@@ -24,17 +24,37 @@ const here = dirname(fileURLToPath(import.meta.url))
 // Detect backend
 // ---------------------------------------------------------------------------
 const DATABASE_URL = process.env.DATABASE_URL
-const USE_PG = Boolean(DATABASE_URL)
+const PG_HOST = process.env.PGHOST
+const PG_PORT = process.env.PGPORT
+const PG_DATABASE = process.env.PGDATABASE
+const PG_USER = process.env.PGUSER
+const PG_PASSWORD = process.env.PGPASSWORD
+
+// Use PG if DATABASE_URL is set, or if individual PG* env vars are provided
+const USE_PG = Boolean(DATABASE_URL || PG_HOST || PG_PASSWORD)
 
 let pool = null
 if (USE_PG) {
   const { Pool } = await import('pg')
-  pool = new Pool({
-    connectionString: DATABASE_URL,
-    ssl: process.env.PG_SSL === 'false' ? false : { rejectUnauthorized: false },
-    max: 10,
-    idleTimeoutMillis: 30_000,
-  })
+  if (DATABASE_URL) {
+    pool = new Pool({
+      connectionString: DATABASE_URL,
+      ssl: process.env.PG_SSL === 'false' ? false : { rejectUnauthorized: false },
+      max: 10,
+      idleTimeoutMillis: 30_000,
+    })
+  } else {
+    pool = new Pool({
+      host: PG_HOST,
+      port: parseInt(PG_PORT || '5432'),
+      database: PG_DATABASE,
+      user: PG_USER,
+      password: PG_PASSWORD,
+      ssl: process.env.PG_SSL === 'false' ? false : { rejectUnauthorized: false },
+      max: 10,
+      idleTimeoutMillis: 30_000,
+    })
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -486,13 +506,15 @@ CREATE TABLE IF NOT EXISTS content_overrides (
 // ---------------------------------------------------------------------------
 // Query helpers
 // ---------------------------------------------------------------------------
-function pgParams(params) {
-  return params.map((_, i) => `$${i + 1}`)
+// Convert ? placeholders to $1, $2, ... for PostgreSQL
+function pgifySql(sql) {
+  let i = 0
+  return sql.replace(/\?/g, () => `$${++i}`)
 }
 
 export async function query(sql, params = []) {
   if (USE_PG) {
-    const { rows } = await pool.query(sql, params)
+    const { rows } = await pool.query(pgifySql(sql), params)
     return rows
   }
   const stmt = sqlite.prepare(sql)
@@ -501,7 +523,7 @@ export async function query(sql, params = []) {
 
 export async function get(sql, params = []) {
   if (USE_PG) {
-    const { rows } = await pool.query(sql, params)
+    const { rows } = await pool.query(pgifySql(sql), params)
     return rows[0]
   }
   const stmt = sqlite.prepare(sql)
@@ -510,7 +532,7 @@ export async function get(sql, params = []) {
 
 export async function run(sql, params = []) {
   if (USE_PG) {
-    const res = await pool.query(sql, params)
+    const res = await pool.query(pgifySql(sql), params)
     return { changes: res.rowCount, lastInsertRowid: res.rows[0]?.id }
   }
   const stmt = sqlite.prepare(sql)
@@ -522,7 +544,7 @@ export async function exec(sql) {
   if (USE_PG) {
     const statements = sql.split(';').filter((s) => s.trim())
     for (const stmt of statements) {
-      await pool.query(stmt)
+      await pool.query(pgifySql(stmt))
     }
     return
   }
