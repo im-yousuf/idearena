@@ -36,25 +36,22 @@ const USE_PG = Boolean(DATABASE_URL || PG_HOST || PG_PASSWORD)
 let pool = null
 if (USE_PG) {
   const { Pool } = await import('pg')
-  if (DATABASE_URL) {
-    pool = new Pool({
-      connectionString: DATABASE_URL,
-      ssl: process.env.PG_SSL === 'false' ? false : { rejectUnauthorized: false },
-      max: 10,
-      idleTimeoutMillis: 30_000,
-    })
-  } else {
-    pool = new Pool({
-      host: PG_HOST,
-      port: parseInt(PG_PORT || '5432'),
-      database: PG_DATABASE,
-      user: PG_USER,
-      password: PG_PASSWORD,
-      ssl: process.env.PG_SSL === 'false' ? false : { rejectUnauthorized: false },
-      max: 10,
-      idleTimeoutMillis: 30_000,
-    })
+  const poolConfig = {
+    ssl: { rejectUnauthorized: false }, // Supabase requires SSL
+    max: 1, // Transaction pooler (PgBouncer) supports only one connection at a time
+    idleTimeoutMillis: 30_000,
+    prepare: false, // PgBouncer transaction mode doesn't support prepared statements
   }
+  if (DATABASE_URL) {
+    poolConfig.connectionString = DATABASE_URL
+  } else {
+    poolConfig.host = PG_HOST
+    poolConfig.port = parseInt(PG_PORT || '5432')
+    poolConfig.database = PG_DATABASE
+    poolConfig.user = PG_USER
+    poolConfig.password = PG_PASSWORD
+  }
+  pool = new Pool(poolConfig)
 }
 
 // ---------------------------------------------------------------------------
@@ -214,8 +211,8 @@ CREATE TABLE IF NOT EXISTS battles (
   status TEXT NOT NULL DEFAULT 'lobby' CHECK (status IN ('lobby', 'question', 'reveal', 'ended')),
   locked INTEGER NOT NULL DEFAULT 0,
   current_index INTEGER NOT NULL DEFAULT -1,
-  question_started_at INTEGER,
-  question_deadline_at INTEGER,
+  question_started_at BIGINT,
+  question_deadline_at BIGINT,
   question_limit_ms INTEGER,
   paused INTEGER NOT NULL DEFAULT 0,
   paused_remaining_ms INTEGER,
@@ -431,8 +428,8 @@ CREATE TABLE IF NOT EXISTS battles (
   status TEXT NOT NULL DEFAULT 'lobby' CHECK (status IN ('lobby', 'question', 'reveal', 'ended')),
   locked INTEGER NOT NULL DEFAULT 0,
   current_index INTEGER NOT NULL DEFAULT -1,
-  question_started_at INTEGER,
-  question_deadline_at INTEGER,
+  question_started_at BIGINT,
+  question_deadline_at BIGINT,
   question_limit_ms INTEGER,
   paused INTEGER NOT NULL DEFAULT 0,
   paused_remaining_ms INTEGER,
@@ -580,13 +577,13 @@ export async function transaction(fn) {
     try {
       await client.query('BEGIN')
       const result = await fn({
-        query: (sql, params) => client.query(sql, params),
+        query: (sql, params) => client.query(pgifySql(sql), params),
         get: async (sql, params) => {
-          const { rows } = await client.query(sql, params)
+          const { rows } = await client.query(pgifySql(sql), params)
           return rows[0]
         },
         run: async (sql, params) => {
-          const res = await client.query(sql, params)
+          const res = await client.query(pgifySql(sql), params)
           return { changes: res.rowCount, lastInsertRowid: res.rows[0]?.id }
         },
       })
